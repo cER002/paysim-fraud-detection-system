@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./data/raw:/data/raw:ro
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - paysim-network
+    environment:
+      POSTGRES_USER:      ${POSTGRES_USER}
+      POSTGRES_PASSWORD:  ${POSTGRES_PASSWORD}
+      POSTGRES_DB:        ${POSTGRES_DB}
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    networks:
+      - paysim-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST:      postgres
+      DB_PORT:      "5432"
+      DB_USER:      ${POSTGRES_USER}
+      DB_PASSWORD:  ${POSTGRES_PASSWORD}
+      DB_NAME:      ${POSTGRES_DB}
+      REDIS_ADDR:   "redis:6379"
+      PORT:         "8080"
+    networks:
+      - paysim-network
+    depends_on:
+      - postgres
+      - redis
+
+networks:
+  paysim-network:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:

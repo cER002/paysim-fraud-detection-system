@@ -1,0 +1,11 @@
+.git/
+.gitignore
+.editorconfig
+README.md
+
+data/raw
+
+ml/.venv/
+**/__pycache__/
+
+backend/bin/

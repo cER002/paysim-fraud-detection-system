@@ -1,0 +1,14 @@
+.env
+
+data/raw/*
+ml/.venv/
+
+**/__pycache__/
+*.pyc
+
+backend/bin
+*.exe
+*.test
+*.out
+
+.vscode/
