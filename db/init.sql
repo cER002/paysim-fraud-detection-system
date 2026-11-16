@@ -1,37 +1,88 @@
-CREATE TABLE transactions (
-    id SERIAL PRIMARY KEY,
-    step INT,
-    type VARCHAR(32),
-    amount NUMERIC(15, 2),
-    name_orig VARCHAR(16),
-    old_balance_org NUMERIC(15, 2),
-    new_balance_orig NUMERIC(15, 2),
-    name_dest VARCHAR(16),
-    old_balance_dest NUMERIC(15, 2),
-    new_balance_dest NUMERIC(15, 2),
-    is_fraud BOOLEAN,
-    is_flagged_fraud BOOLEAN
+CREATE TABLE transaction_type (
+    type_code               INT PRIMARY KEY,
+    type_name               TEXT NOT NULL UNIQUE
 );
 
-CREATE TABLE fraud_predictions (
-    id SERIAL PRIMARY KEY,
-    transaction_id INT REFERENCES transactions(id),
-    is_flagged BOOLEAN,
-    fraud_probability FLOAT,
-    predicted_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE account (
+    account_id              TEXT PRIMARY KEY
 );
 
-COPY transactions (step, type, amount, name_orig, old_balance_org, new_balance_orig, name_dest, old_balance_dest, new_balance_dest, is_fraud, is_flagged_fraud)
-FROM '/data/raw/PS_log.csv'
-WITH (
+CREATE TABLE model_run (
+    run_id                  BIGSERIAL PRIMARY KEY,
+    model_type              TEXT NOT NULL,
+    model_parameters        JSONB,
+    model_accuracy          REAL,
+    model_precision         REAL,
+    model_recall            REAL,
+    model_f1                REAL,
+    trained_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE transaction_ (
+    transaction_id          BIGSERIAL PRIMARY KEY,
+    type_code               INT REFERENCES transaction_type(type_code) NOT NULL,
+    origin_account_id       TEXT REFERENCES account(account_id) NOT NULL,
+    origin_balance_old      NUMERIC(19, 4) NOT NULL,
+    origin_balance_new      NUMERIC(19, 4) NOT NULL,
+    destination_account_id  TEXT REFERENCES account(account_id) NOT NULL,
+    destination_balance_old NUMERIC(19, 4) NOT NULL,
+    destination_balance_new NUMERIC(19, 4) NOT NULL,
+    amount                  NUMERIC(19, 4) NOT NULL,
+    step                    INT NOT NULL,
+    is_fraud                BOOLEAN NOT NULL
+);
+
+CREATE TABLE prediction (
+    transaction_id          BIGINT REFERENCES transaction_(transaction_id),
+    run_id                  BIGINT REFERENCES model_run(run_id) ON DELETE CASCADE,
+    is_flagged              BOOLEAN NOT NULL,
+    model_confidence        REAL CHECK (model_confidence BETWEEN 0 AND 1),
+    PRIMARY KEY(run_id, transaction_id)
+);
+
+CREATE UNLOGGED TABLE staging_table (
+    step                    INT,
+    type_                   TEXT,
+    amount                  NUMERIC(19, 4),
+    name_orig               TEXT,
+    old_bal_orig            NUMERIC(19, 4),
+    new_bal_orig            NUMERIC(19, 4),
+    name_dest               TEXT,
+    old_bal_dest            NUMERIC(19, 4),
+    new_bal_dest            NUMERIC(19, 4),
+    is_fraud                SMALLINT,
+    is_flagged_fraud        SMALLINT
+);
+
+COPY staging_table FROM '/data/raw/PS_log.csv' WITH (
     FORMAT csv,
-    HEADER true,
     DELIMITER ',',
-    NULL '',
-    ENCODING 'UTF8'
+    HEADER true
 );
 
-CREATE INDEX idx_transactions_is_fraud ON transactions(is_fraud);
-CREATE INDEX idx_fraud_predictions_transaction_id ON fraud_predictions(transaction_id);
-CREATE INDEX idx_transactions_type ON transactions(type);
-CREATE INDEX idx_transactions_name_orig ON transactions(name_orig);
+BEGIN;
+
+INSERT INTO transaction_type(type_code, type_name) values(0, 'CASH_IN');
+INSERT INTO transaction_type(type_code, type_name) values(1, 'CASH_OUT');
+INSERT INTO transaction_type(type_code, type_name) values(2, 'DEBIT');
+INSERT INTO transaction_type(type_code, type_name) values(3, 'PAYMENT');
+INSERT INTO transaction_type(type_code, type_name) values(4, 'TRANSFER');
+
+INSERT INTO account(account_id)
+SELECT name_orig FROM staging_table
+UNION
+SELECT name_dest FROM staging_table;
+
+INSERT INTO transaction_(type_code, origin_account_id, origin_balance_old, origin_balance_new, destination_account_id, destination_balance_old, destination_balance_new, amount, step, is_fraud)
+SELECT t.type_code, s.name_orig, s.old_bal_orig, s.new_bal_orig, s.name_dest, s.old_bal_dest, s.new_bal_dest, s.amount, s.step, s.is_fraud = 1 FROM staging_table s
+LEFT JOIN transaction_type t ON t.type_name = s.type_ ;
+
+CREATE INDEX idx_tx_fraud ON transaction_(transaction_id) WHERE is_fraud;
+CREATE INDEX idx_tx_origin ON transaction_(origin_account_id);
+CREATE INDEX idx_pred_tx ON prediction(transaction_id);
+
+ANALYZE transaction_;
+
+DROP TABLE staging_table;
+
+COMMIT;

@@ -1,17 +1,23 @@
 services:
   postgres:
     image: postgres:18-alpine
+    command: ["postgres", "-c", "max_wal_size=4GB"]
     restart: unless-stopped
     volumes:
       - pgdata:/var/lib/postgresql
       - ./data/raw:/data/raw:ro
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
-    networks:
-      - paysim-network
     environment:
       POSTGRES_USER:      ${POSTGRES_USER}
       POSTGRES_PASSWORD:  ${POSTGRES_PASSWORD}
       POSTGRES_DB:        ${POSTGRES_DB}
+    networks:
+      - paysim-network
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      start_period: 60s
+      interval: 10s
+      retries: 3
 
   redis:
     image: redis:8-alpine
@@ -21,6 +27,10 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     networks:
       - paysim-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 3
 
   backend:
     build:
@@ -38,8 +48,10 @@ services:
     networks:
       - paysim-network
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      # redis:
+      #   condition: service_healthy
 
 networks:
   paysim-network:
