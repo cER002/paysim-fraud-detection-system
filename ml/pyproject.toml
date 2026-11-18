@@ -1,12 +1,30 @@
 [project]
-name = "ml"
+name = "paysim-ml"
 version = "0.1.0"
-description = ""
+description = "Add your description here"
+readme = "../README.md"
+authors = [
+    { name = "Çağdaş Ergül", email = "cagds.ergl@gmail.com" }
+]
 requires-python = ">=3.11"
 dependencies = [
+    "connectorx>=0.4.6",
     "onnx>=1.23.2",
-    "onnxruntime>=1.31.0",
-    "polars>=2.0.0",
+    "onnxruntime>=1.32.0",
+    "polars>=2.1.0",
+    "pyarrow>=26.0.1",
     "scikit-learn>=1.9.1",
     "skl2onnx>=1.20.0",
+]
+
+[project.scripts]
+paysim-ml = "paysim_ml:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "lazypredict>=0.4.0",
 ]
