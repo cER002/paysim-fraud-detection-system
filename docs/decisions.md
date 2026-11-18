@@ -40,3 +40,11 @@ Status: accepted
 **Context:** Staging data is disposable and reloadable from CSV.
 **Desicion:** keep the staging table unlogged (skips WAL)
 **Consequences:** Faster writes to staging, data will be lost on crash which is acceptable.
+
+## 6. shadcn/ui instead of Tremor for the frontend
+Date: 2026-11-17
+Status: accepted
+
+**Context:** Initially started with Tremor for dashboard components
+**Decision:** Switched to shadcn/ui
+**Consequences:** shadcn/ui is more active project with active support for React + Vite framework
