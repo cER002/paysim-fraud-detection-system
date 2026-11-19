@@ -5,6 +5,7 @@ ml/.venv/
 
 **/__pycache__/
 *.pyc
+models/
 
 backend/bin
 *.exe
