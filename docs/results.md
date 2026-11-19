@@ -7,7 +7,7 @@ Environment:
 - Storage: KIOXIA Exceria Plus G3 NVMe SSD (ext4)
 - Host OS: Artix Linux, Kernel 7.2.15
 - Config: Postgres defaults
-- Dataset: ![Synthetic Financial Datasets For Fraud Detection](https://www.kaggle.com/datasets/ealaxi/paysim1)
+- Dataset: [Synthetic Financial Datasets For Fraud Detection](https://www.kaggle.com/datasets/ealaxi/paysim1)
 - Date: 2026-11-16
 - Note: Mostly single runs on a laptop, not averaged; does not qualify as a formal benchmark
 
