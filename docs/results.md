@@ -97,3 +97,12 @@ Time: 3.774 ms
 ```
 
 **Observation:** `idx_tx_origin` takes 191MB, about 29% of the 657MB table, so each index trades disk space of read speed, A partial index on fraud rows `idx_tx_fraud` takes only 200kB because jsut 0.13% of the rows qualify.
+
+## Sampling and split (2% sample, seed 123)
+
+| Part | Steps | Rows | Fraud Cases | Fraud rate |
+| --- | --- | --- | --- | --- |
+| Train | 1-355 | 102,311 | 73 | 0.07% |
+| Test | 356-743 | 25,287 | 91 | 0.36% |
+
+**Observation:** Normal traffic is front-loaded while fraud is spread across all steps, so the test part has about 5x the fraud rate of train. Precision on test is therefore optimistic. 2% sample results are a rough ranking only. Final metrics come from the full data.

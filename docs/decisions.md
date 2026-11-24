@@ -82,3 +82,43 @@ Status: accepted
 - **Decision:** Keep `ml/models/` out of version control and share it with the backend through a read-only bind mount (`ml/models:/models:ro`). The backend only consumes the model, so it never writes to it.
 - **Consequences:** Avoids binary files in git history. A fresh clone has no model until one is trained, so `setup.md` includes a "train first" step (an example model may be committed near the end for the demo). Old models can't be recovered from git, so a model is recreated from the training code, the fixed seed and the data in the database.
 - **Alternatives:** Committing the models (rejected, bloats history with every retrain). An ML container in Compose (rejected, another image to maintain).
+
+## 10. Sample with BERNOULLI and a fixed seed
+
+Date: 2026-11-20\
+Status: accepted
+
+- **Context:** 6.3M rows is too heavy for model exploration, and fraud is only 0.13% of rows.
+- **Decision:** Sample in SQL with `TABLESAMPLE BERNOULLI(p) REPEATABLE(seed)`.
+- **Consequences:** Row-level sampling keeps the fraud rate close to the full table (2% sample: 179 fraud rows, 0.141%; 10%: 874, 0.138%). The seed makes runs reproducible. Fraud counts are random, so small samples are noisy.
+- **Alternatives:** `SYSTEM` (page-level, clumps rows and makes fraud counts erratic), `LIMIT` (biased toward early steps).
+
+## 11. Time-based split on step
+
+Date: 2026-11-25\
+Status: accepted
+
+- **Context:** Transactions are ordered in time, and a random split would train on the future.
+- **Decision:** Cut at the 0.8 quantile of `step`. Train is at or below the cut, test is above it.
+- **Consequences:** No step appears on both sides. Fraud rate differs between parts (2% sample: train 0.07%, test 0.36%), so test precision looks better than it would on the real distribution.
+- **Alternatives:** sklearn's random `train_test_split` (leaks time), or `shuffle=False` (cuts by row position and can split a step).
+
+## 12. Predict from pre-transaction information only
+
+Date: 2026-11-25\
+Status: accepted
+
+- **Context:** `origin_balance_new` and `destination_balance_new` are outcomes of the transaction, and they reveal the label.
+- **Decision:** The clean feature set is type, amount, and both old balances. The new balances are only used in a leaky comparison run.
+- **Consequences:** Honest metrics, probably lower than a leaky model. The gap between the two runs demonstrates leakage in the report.
+- **Alternatives:** Using all balance.
+
+## 13. Categorical encoding inside the sklearn pipeline
+
+Date: 2026-11-25\
+Status: accepted
+
+- **Context:** The Go backend should send the transaction type as plain text.
+- **Decision:** One-hot encoding lives in the sklearn pipeline and is exported to ONNX with the model.
+- **Consequences:** No duplicate encoding logic in Go. String inputs through ONNX must be tested early.
+- **Alternatives:** Encode in Polars and reproduce the column order in Go.
