@@ -11,11 +11,15 @@ CREATE TABLE model_run (
     run_id                  BIGSERIAL PRIMARY KEY,
     model_type              TEXT NOT NULL,
     model_parameters        JSONB,
+    feature_set             TEXT NOT NULL,
+    decision_threshold      REAL NOT NULL DEFAULT 0.5,
     model_accuracy          REAL,
     model_precision         REAL,
     model_recall            REAL,
     model_f1                REAL,
-    trained_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+    model_pr_auc            REAL,
+    artifact_path           TEXT UNIQUE,
+    trained_at              TIMESTAMPTZ NOT NULL
 );
 
 CREATE TABLE transaction_ (

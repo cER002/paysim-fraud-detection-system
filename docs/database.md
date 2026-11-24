@@ -27,13 +27,17 @@
 | Column | Type | Notes |
 | --- | --- | --- |
 | run_id | BIGSERIAL PK | auto generated |
-| model_type | TEXT | NOT NULL |
-| model_parameters | JSONB | hyperparameters, queried via JSONB operators |
+| model_type | TEXT | NOT NULL, e.g. random_forest |
+| model_parameters | JSONB | settings of the run: hyperparameters, sample size, seed, split, test counts, feature list |
+| feature_set | TEXT | NOT NULL, name of the feature list used (e.g. CLEAN_FEATURES) |
+| decision_threshold | REAL | NOT NULL, default 0.5, flag as fraud at or above this probability |
 | model_accuracy | REAL | nullable until evaluated |
-| model_precision | REAL | nullable until evaluated |
-| model_recall | REAL | nullable until evaluated |
-| model_f1 | REAL | nullable until evaluated |
-| trained_at | TIMESTAMPTZ | NOT NULL DEFAULT now() |
+| model_precision | REAL | nullable until evaluated, fraud class |
+| model_recall | REAL | nullable until evaluated, fraud class |
+| model_f1 | REAL | nullable until evaluated, fraud class |
+| model_pr_auc | REAL | nullable until evaluated |
+| artifact_path | TEXT | UNIQUE, folder of the model files, relative to `models/` |
+| trained_at | TIMESTAMPTZ | NOT NULL, set from the training script, not by the database |
 
 ### transaction_type
 

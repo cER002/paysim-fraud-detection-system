@@ -122,3 +122,13 @@ Status: accepted
 - **Decision:** One-hot encoding lives in the sklearn pipeline and is exported to ONNX with the model.
 - **Consequences:** No duplicate encoding logic in Go. String inputs through ONNX must be tested early.
 - **Alternatives:** Encode in Polars and reproduce the column order in Go.
+
+## 14. Keep the main results as columns, put the rest in JSON
+
+Date: 2026-11-25\
+Status: accepted
+
+- **Context:** Each model run has many details: settings, sample size, seed, scores. One column per detail would make `model_run` very wide.
+- **Decision:** Keep the important results as columns (precision, recall, F1, PR-AUC, threshold, file path). Put the other settings in the `model_parameters` JSON column.
+- **Consequences:** The table stays small and easy to read. Adding a new setting later needs no schema change. Settings inside JSON are a bit harder to filter on.
+- **Alternatives:** One column for every setting (rejected: too wide, and changes the schema every time).

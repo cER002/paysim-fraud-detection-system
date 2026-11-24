@@ -54,7 +54,6 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 Needs step 2 running, since Python connects through the published port.
 
 ```bash
-
 cd ml && uv sync
 uv run --env-file=../.env python -m paysim_ml.train    # TODO: train.py not written yet
 ```
