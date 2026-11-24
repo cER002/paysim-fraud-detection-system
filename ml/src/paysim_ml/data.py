@@ -51,4 +51,3 @@ def load_transactions(sample_percent: float | None = None, seed: int | None = No
     )
 
     return df
-print(load_transactions(5.0, 35)["step"].max())
