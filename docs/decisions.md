@@ -118,6 +118,9 @@ Status: accepted
 Date: 2026-11-25\
 Status: accepted
 
+> [!NOTE]
+> Implemented in train.py
+
 - **Context:** The Go backend should send the transaction type as plain text.
 - **Decision:** One-hot encoding lives in the sklearn pipeline and is exported to ONNX with the model.
 - **Consequences:** No duplicate encoding logic in Go. String inputs through ONNX must be tested early.
@@ -132,3 +135,23 @@ Status: accepted
 - **Decision:** Keep the important results as columns (precision, recall, F1, PR-AUC, threshold, file path). Put the other settings in the `model_parameters` JSON column.
 - **Consequences:** The table stays small and easy to read. Adding a new setting later needs no schema change. Settings inside JSON are a bit harder to filter on.
 - **Alternatives:** One column for every setting (rejected: too wide, and changes the schema every time).
+
+## 15. Use a balanced random forest
+
+Date: 2026-11-25\
+Status: accepted
+
+- **Context:** Compared several models on a sample. Accuracy was useless because 99.9% of transactions are not fraud, so I compared precision, recall and PR-AUC on the fraud class.
+- **Decision:** Random forest with balanced class weights. ExtraTrees is trained next to it as a comparison.
+- **Consequences:** Good precision, moderate recall. Exports to ONNX. The decision threshold can be lowered later to catch more fraud.
+- **Alternatives:** Single decision tree (worse PR-AUC), GaussianNB (flags almost everything, precision 0.008).
+
+## 16. One folder per training run, with metrics.json next to the model
+
+Date: 2026-11-25\
+Status: accepted
+
+- **Context:** The Go backend needs the model file and its scores. The run's database id doesn't exist until Go inserts the row.
+- **Decision:** Python writes `models/<date>_<model>_<features>/` with `model.onnx` and `metrics.json`. The JSON keys match the `model_run` columns, so Go can insert them directly.
+- **Consequences:** Files and scores always travel together. Nothing is overwritten between runs.
+- **Alternatives:** Python writing to the database itself (rejected: Python stays read-only).

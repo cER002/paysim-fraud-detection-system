@@ -106,3 +106,30 @@ Time: 3.774 ms
 | Test | 356-743 | 25,287 | 91 | 0.36% |
 
 **Observation:** Normal traffic is front-loaded while fraud is spread across all steps, so the test part has about 5x the fraud rate of train. Precision on test is therefore optimistic. 2% sample results are a rough ranking only. Final metrics come from the full data.
+
+## Model exploration (2% sample, seed 123, time split at step 355)
+
+LazyPredict was trained on 20,000 stratified training rows and tested on the 25,287 test rows (91 fraud).
+
+| Model | Accuracy | Balanced acc. | ROC AUC | F1 (weighted) |
+| --- | --- | --- | --- | --- |
+| ExtraTrees | 0.9976 | 0.670 | 0.817 | 0.9970 |
+| DecisionTree | 0.9973 | 0.698 | 0.698 | 0.9969 |
+| Bagging | 0.9975 | 0.648 | 0.714 | 0.9968 |
+| RandomForest | 0.9974 | 0.643 | 0.761 | 0.9967 |
+| LogisticRegression | 0.9968 | 0.555 | 0.945 | 0.9955 |
+
+**Observation:** every model scores about 99.7% on accuracy and weighted F1, so these columns can't tell the models apart. Only 0.13% of transactions are fraud, so a model that never flags fraud would also score 99.7%. Fraud-class precision, recall and PR-AUC are used instead.
+
+## Final comparison (5% sample, seed 123, time split at step 355)
+
+Train: 255,747 rows. Test: 62,514 rows (about 214 fraud, worked out from the recall values). Threshold 0.5. Precision, recall, F1 and PR-AUC are for the fraud class.
+
+| Model | Accuracy | Precision | Recall | F1 | PR-AUC | File size | Training time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| balanced_rf | 0.9985 | 0.941 | 0.593 | 0.728 | 0.773 | ~2.8MiB | ~4.77469s |
+| extra_trees | 0.9983 | 0.973 | 0.509 | 0.669 | 0.759 | ~12Mib | ~4.24551s |
+
+**Observation:** balanced_rf has the better F1 and PR-AUC, so it is the main model. Its precision of 0.94 means about 94 of every 100 flagged transactions are real fraud. Its recall of 0.59 means it finds about 6 of every 10 real frauds. ExtraTrees is more careful (precision 0.97) but misses more (recall 0.51).
+
+**Caveats:** the test part holds about 214 fraud rows, so a gap of a few points between the two models is partly noise. The test fraud rate (about 0.36%) is higher than in the full data (0.13%), so precision here is optimistic. Final numbers should come from the full data.

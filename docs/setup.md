@@ -49,14 +49,17 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) FROM transaction_ t WHERE t.is_fraud;"'
 ```
 
-### 4. Train the model
+### 4. Training the models
 
 Needs step 2 running, since Python connects through the published port.
 
 ```bash
 cd ml && uv sync
-uv run --env-file=../.env python -m paysim_ml.train    # TODO: train.py not written yet
+uv run --env-file=../.env train-models
 ```
+
+Writes `ml/models/<date>_<model>_clean/model.onnx` and `metrics.json`.
+The backend mounts this folder read-only.
 
 Writes the model to `ml/models/`, which the backend mounts read-only.
 
