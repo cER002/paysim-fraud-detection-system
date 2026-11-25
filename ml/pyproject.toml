@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 paysim-ml = "paysim_ml:main"
+train-models = "paysim_ml.train:run_training"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
