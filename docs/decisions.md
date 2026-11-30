@@ -73,15 +73,15 @@ Status: accepted
 - **Decision:** Train two models one without `*_new` values (corresponding to before the transaction) and one with them (correspnding to after the transaction).
 - **Consequences:** Training one more model and extra observation in their results.
 
-## 9. Keep trained models out of git
+## 9. Defer committing trained models while they are changing
 
 Date: 2026-11-19\
 Status: accepted
 
-- **Context:** Each training run produces a binary `.onnx` file, and retraining replaces it. The Go backend loads the model at runtime to run predictions, so it needs access to the file, but the file doesn't belong in the source history.
-- **Decision:** Keep `ml/models/` out of version control and share it with the backend through a read-only bind mount (`ml/models:/models:ro`). The backend only consumes the model, so it never writes to it.
-- **Consequences:** Avoids binary files in git history. A fresh clone has no model until one is trained, so `setup.md` includes a "train first" step (an example model may be committed near the end for the demo). Old models can't be recovered from git, so a model is recreated from the training code, the fixed seed and the data in the database.
-- **Alternatives:** Committing the models (rejected, bloats history with every retrain). An ML container in Compose (rejected, another image to maintain).
+- **Context:** Each training run produces binary `.onnx` files, and retraining can change them. The backend needs a selected artifact at runtime, but changing binaries are difficult to review as source diffs.
+- **Decision:** Keep `ml/models/` ignored during active development and share it with the backend through a read-only bind mount (`ml/models:/models:ro`). Revisit and commit selected finalized model artifacts for the project hand-in.
+- **Consequences:** Until selected artifacts are committed, a fresh clone must train the model or receive the files separately. Document their provenance and metadata because the binary content is not human-readable in a code diff.
+- **Alternatives:** Commit every training run (rejected: adds changing binaries to history). Commit only selected final artifacts (planned once finalized). An ML container in Compose (rejected: another image to maintain).
 
 ## 10. Sample with BERNOULLI and a fixed seed
 
@@ -155,3 +155,43 @@ Status: accepted
 - **Decision:** Python writes `models/<date>_<model>_<features>/` with `model.onnx` and `metrics.json`. The JSON keys match the `model_run` columns, so Go can insert them directly.
 - **Consequences:** Files and scores always travel together. Nothing is overwritten between runs.
 - **Alternatives:** Python writing to the database itself (rejected: Python stays read-only).
+
+## 17. Debian-based backend image instead of Alpine
+
+Date: 2026-11-27\
+Status: accepted
+
+- **Context:** The Go backend runs the model through ONNX Runtime. Its prebuilt library is made for glibc, and Alpine uses musl, which can cause unexpected problems.
+- **Decision:** Build on `golang:1.27-trixie` and run on `debian:trixie-slim`, both the same Debian release.
+- **Consequences:** The library loads without extra setup (checked with `ldd`: nothing missing). The image is bigger than an Alpine one: 160 MB on disk, 42 MB compressed. The runtime image has a shell, which helps debugging.
+- **Alternatives:** Alpine (rejected: musl).
+
+## 18. ONNX Runtime library copied from the repo folder, version pinned
+
+Date: 2026-11-27\
+Status: accepted
+
+- **Context:** The Go wrapper is built for ONNX Runtime 1.31.0, and the Python package in the ML folder is 1.32.0. A mismatch can fail in confusing ways.
+- **Decision:** Provide `libonnxruntime.so` at `backend/runtime/linux-x64/` and copy it into the image. Its path is given by the `ONNXRUNTIME_LIB` environment variable.
+- **Consequences:** The runtime library is currently ignored while being validated and may be committed once its version is finalized. Until then, a fresh clone must provide the compatible native library before building the backend image. Once present, the Docker build does not download it.
+- **Alternatives:** Downloading it during the Docker build (rejected: depends on GitHub being available). Using the Python package's copy (rejected: ties the backend to the ML folder).
+
+## 19. Python only reads the database, Go writes the results
+
+Date: 2026-11-27\
+Status: accepted
+
+- **Context:** The project needs model results saved in the database. Training happens in Python, and predictions happen in the Go backend.
+- **Decision:** Python reads data and writes `model.onnx` and `metrics.json` to a folder. Go reads those files, inserts the `model_run` row, and writes the `prediction` rows.
+- **Consequences:** Python needs no write connection or database driver. The JSON keys match the `model_run` columns, so the insert is simple. The Go API and prediction persistence flow are planned but not implemented yet.
+- **Alternatives:** Python writing results directly (rejected: more code and a second place that touches the schema). Python uses the CSV file only (rejected: in favor of using the database itself)
+
+## 20. The user chooses the decision threshold before a batch run
+
+Date: 2026-11-27\
+Status: proposed
+
+- **Context:** The model gives a fraud score, and the threshold decides which scores are flagged. A lower threshold catches more fraud but raises more false alarms.
+- **Decision:** The frontend lets the user pick the threshold before starting a batch run. It is stored in `model_run.decision_threshold`.
+- **Consequences:** Precision and recall must be computed after the run, from `prediction` joined with `is_fraud`, because they depend on the threshold.
+- **Alternatives:** A fixed 0.5 (simpler, but gives the user no control).

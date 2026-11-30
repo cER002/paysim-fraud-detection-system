@@ -37,6 +37,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    volumes:
+      - ./ml/models:/models:ro
     environment:
       DB_HOST:      postgres
       DB_PORT:      "5432"
