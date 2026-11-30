@@ -40,8 +40,8 @@ above. Generate model artifacts in `ml/models/` by following step 4.
 
 ### 2. Start PostgreSQL (development)
 
-Start PostgreSQL first; the backend currently has no API implementation and
-training requires a running database:
+Start PostgreSQL first; model training and batch prediction require a running
+database:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres

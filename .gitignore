@@ -2,6 +2,7 @@
 
 data/raw/*
 ml/.venv/
+backend/runtime/
 
 **/__pycache__/
 *.pyc
