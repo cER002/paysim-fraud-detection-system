@@ -15,6 +15,12 @@ run history, per-transaction confidence, and comparison against ground truth.
 Keep database reads and inference bounded in chunks rather than loading the
 entire 6.3-million-row dataset into memory.
 
+The schema separates trained ONNX artifacts (`model_artifact`) from individual
+batch executions (`model_run`). One artifact may be selected by many runs;
+`prediction` rows belong to an execution through `run_id`. Training metrics
+and artifact metadata come from each artifact folder's `metrics.json`; metrics
+computed from a prediction batch belong to its `model_run`.
+
 ## Verified model contract
 
 The clean PaySim models exported by `ml/src/paysim_ml/train.py` have these

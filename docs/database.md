@@ -1,16 +1,12 @@
 # Database
 
-## ER Diagram
-
-![Crow's feet diagram of the database schema](diagrams/crows_feet_diagram.png)
-
 ## Tables
 
 ### transaction_
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| transction_id | BIGSERIAL PK | auto generated |
+| transaction_id | BIGSERIAL PK | auto generated |
 | type_code | INT FK → transaction_type | NOT NULL |
 | origin_account_id | TEXT FK → account | NOT NULL |
 | origin_balance_old | NUMERIC(19, 4) | NOT NULL |
@@ -22,22 +18,47 @@
 | step | INT | NOT NULL, time unit from PaySim (1 step = 1 hour) |
 | is_fraud | BOOLEAN | NOT NULL, ground truth from dataset |
 
+### model_artifact
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| artifact_id | BIGSERIAL PK | auto generated |
+| model_type | TEXT | NOT NULL, e.g. balanced_rf |
+| model_parameters | JSONB | training settings: hyperparameters, sample size, seed, split, row counts |
+| feature_set | TEXT | NOT NULL, name of the feature list used (e.g. CLEAN_FEATURES) |
+| model_accuracy | REAL | training/test evaluation metric from `metrics.json` |
+| model_precision | REAL | training/test precision for the fraud class |
+| model_recall | REAL | training/test recall for the fraud class |
+| model_f1 | REAL | training/test F1 for the fraud class |
+| model_pr_auc | REAL | training/test average precision |
+| artifact_path | TEXT | NOT NULL UNIQUE, model folder relative to `/models` |
+| trained_at | TIMESTAMPTZ | NOT NULL, timestamp from `metrics.json` |
+
+One row represents one trained model artifact/version. The backend discovers
+artifact directories, reads each `metrics.json`, and registers its metadata.
+The ONNX file itself remains in the artifact directory and is loaded when a
+prediction run selects that artifact.
+
 ### model_run
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| run_id | BIGSERIAL PK | auto generated |
-| model_type | TEXT | NOT NULL, e.g. random_forest |
-| model_parameters | JSONB | settings of the run: hyperparameters, sample size, seed, split, test counts, feature list |
-| feature_set | TEXT | NOT NULL, name of the feature list used (e.g. CLEAN_FEATURES) |
-| decision_threshold | REAL | NOT NULL, default 0.5, flag as fraud at or above this probability |
-| model_accuracy | REAL | nullable until evaluated |
-| model_precision | REAL | nullable until evaluated, fraud class |
-| model_recall | REAL | nullable until evaluated, fraud class |
-| model_f1 | REAL | nullable until evaluated, fraud class |
-| model_pr_auc | REAL | nullable until evaluated |
-| artifact_path | TEXT | UNIQUE, folder of the model files, relative to `models/` |
-| trained_at | TIMESTAMPTZ | NOT NULL, set from the training script, not by the database |
+| run_id | BIGSERIAL PK | auto generated; identifies one batch prediction execution |
+| artifact_id | BIGINT FK → model_artifact | NOT NULL, selected trained artifact |
+| decision_threshold | REAL | NOT NULL, 0-1; scores at or above it are flagged |
+| status | TEXT | NOT NULL; queued, running, completed, or failed |
+| created_at | TIMESTAMPTZ | NOT NULL, defaults to insertion time |
+| started_at | TIMESTAMPTZ | nullable until batch processing starts |
+| completed_at | TIMESTAMPTZ | nullable until batch processing finishes |
+| model_accuracy | REAL | nullable batch-run metric, computed against ground truth |
+| model_precision | REAL | nullable batch-run precision for the fraud class |
+| model_recall | REAL | nullable batch-run recall for the fraud class |
+| model_f1 | REAL | nullable batch-run F1 for the fraud class |
+| model_pr_auc | REAL | nullable batch-run average precision |
+
+Training metrics belong to `model_artifact`; metrics computed from a prediction
+batch belong to `model_run`. Reusing one artifact for multiple thresholds or
+prediction runs is therefore supported.
 
 ### transaction_type
 
@@ -59,14 +80,15 @@
 | transaction_id | BIGINT FK → transaction_ | part of PK |
 | run_id | BIGINT FK → model_run | ON DELETE CASCADE, part of PK |
 | is_flagged | BOOLEAN | NOT NULL, model's verdict |
-| model_confidence | REAL | nullable, CHECK (model_confidence BETWEEN 0 AND 1) |
+| model_confidence | REAL | fraud probability, nullable, CHECK (model_confidence BETWEEN 0 AND 1) |
 | Composite PK | (run_id, transaction_id) | naturally unique, one prediction per transaction per run |
 
 ## Relationships
 
 - `transaction_type` 1:N `transaction_`: each transaction has one type; a type may have many transactions.
 - `account` 1:N `transaction_` **twice**: once as origin (the one who starts the transaction), once as destination (the recioient ID of teh transaction)
-- `transaction_` N:M `model_run`, resolved with the junction tabkle `prediction`: a run predicts many transactions, and a transaction can be predicted by many runs.
+- `model_artifact` 1:N `model_run`: a trained artifact can be used by multiple prediction runs.
+- `transaction_` N:M `model_run`, resolved with the junction table `prediction`: a run predicts many transactions, and a transaction can be predicted by many runs.
 
 ## Normalization
 
@@ -74,24 +96,24 @@
 > The schema is in 3NF (also satisfies BCNF and 4NF)
 
 - **1NF:** every column holds one atomic value (no lists; the CSV's flat rows already satisfy this)
-- **2NF/3NF:** type names line in `transaction_type` and account ids in `account`, so no non-key columns only depends on another non-key column. `prediction` has a composite key, and both of its non-key columns depend on the whole key.
+- **2NF/3NF:** type names live in `transaction_type`, account ids in `account`, and trained-artifact metadata in `model_artifact`, separating those facts from transaction executions. `prediction` has a composite key, and its non-key columns depend on the whole key.
 - **BCNF/4NF:** every determinant is a key, and no table stores two independent multivalued facts.
-- **Delibarate exception:** `model_type` is repeated as text in `model_run` (see decision #2).
 
 ## Indexes
 
-> [!NOTE]
-> Built after the bulk load (decision #1)
+Transaction indexes are built after the bulk load (decision #1); the
+model-run-to-artifact index is created with the model tables.
 
 - `idx_tx_origin` on `transaction_(origin_account_id)`, faster account lookups; 0.1ms vs ~120ms seq scan (see results.md)
 - `idx_tx_fraud` on `transaction_(transaction_id) WHERE is_fraud`, partial indexing; only 8,213 rows
 - `idx_pred_tx` on `prediction(transaction_id)`, PK starts with `run_id`, so lookups by transaction need their own index
+- `idx_model_run_artifact` on `model_run(artifact_id)`, for finding executions that used an artifact.
 
 **Not Indexed:**
 
 - `type_code`: only 5 values, seq scan is faster.
 - `destination_account_id`: no query needs it yet.
-- `model_run`: not large enough to consider indexing.
+- `model_artifact`: expected to remain small; it has its primary-key and unique `artifact_path` indexes.
 
 ## Ommited / Derived
 

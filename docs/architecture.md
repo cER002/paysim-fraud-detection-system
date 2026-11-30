@@ -2,11 +2,13 @@
 
 ## Target architecture
 
-The system integrates PostgreSQL, a Go API, an ONNX model, and a React
+The system integrates PostgreSQL, a Go API, ONNX model artifacts, and a React
 dashboard. Python is used offline to train and evaluate models from data read
-from PostgreSQL. It writes an ONNX artifact and a `metrics.json` file; the Go
-backend is intended to load those files, read transactions from PostgreSQL in
-bounded batches, run inference, and persist each run and its predictions.
+from PostgreSQL. It writes an ONNX artifact and a `metrics.json` file for each
+trained model. The Go backend is intended to register artifact metadata in
+`model_artifact`, read transactions from PostgreSQL in bounded batches, run
+inference, and persist each execution in `model_run` with per-transaction
+predictions.
 
 ```mermaid
 flowchart LR
@@ -38,7 +40,9 @@ flowchart LR
 ## Current implementation status
 
 - **PostgreSQL:** Compose starts PostgreSQL. [`../db/init.sql`](../db/init.sql)
-  creates the schema and loads the PaySim CSV through a staging table.
+  creates the schema and loads the PaySim CSV through a staging table. Trained
+  model metadata belongs in `model_artifact`; each execution belongs in
+  `model_run`, with per-transaction rows in `prediction`.
 - **Training:** [`../ml/src/paysim_ml/`](../ml/src/paysim_ml/) reads training
   data from PostgreSQL, trains the classifiers, and exports ONNX models and
   metrics. Generated artifacts are ignored by Git.

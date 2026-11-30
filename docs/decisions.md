@@ -195,3 +195,13 @@ Status: proposed
 - **Decision:** The frontend lets the user pick the threshold before starting a batch run. It is stored in `model_run.decision_threshold`.
 - **Consequences:** Precision and recall must be computed after the run, from `prediction` joined with `is_fraud`, because they depend on the threshold.
 - **Alternatives:** A fixed 0.5 (simpler, but gives the user no control).
+
+## 21. Separate model artifacts from prediction runs
+
+Date: 2026-11-30\
+Status: accepted; supersedes decisions #2, #14, #16, and #19 where they combine artifact metadata with prediction executions
+
+- **Context:** A trained model artifact exists independently of any prediction execution. The same artifact may be used for multiple runs, including runs with different decision thresholds.
+- **Decision:** Store each trained artifact and its `metrics.json` metadata once in `model_artifact`. Store each batch prediction execution in `model_run`, referencing its artifact. Store each transaction result in `prediction`, keyed by `(run_id, transaction_id)`.
+- **Consequences:** The same model can score the same transaction in different runs; each run gets a separate prediction record. A transaction can appear only once within a particular run because of the composite primary key. Training metrics belong to `model_artifact`; batch-run metrics belong to `model_run`.
+- **Alternatives:** Duplicate the artifact path and training metadata in every prediction run (rejected because it mixes two different lifecycles and repeats metadata).

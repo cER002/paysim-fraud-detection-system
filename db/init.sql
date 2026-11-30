@@ -7,20 +7,36 @@ CREATE TABLE account (
     account_id              TEXT PRIMARY KEY
 );
 
-CREATE TABLE model_run (
-    run_id                  BIGSERIAL PRIMARY KEY,
+CREATE TABLE model_artifact (
+    artifact_id             BIGSERIAL PRIMARY KEY,
     model_type              TEXT NOT NULL,
     model_parameters        JSONB,
     feature_set             TEXT NOT NULL,
-    decision_threshold      REAL NOT NULL DEFAULT 0.5,
     model_accuracy          REAL,
     model_precision         REAL,
     model_recall            REAL,
     model_f1                REAL,
     model_pr_auc            REAL,
-    artifact_path           TEXT UNIQUE,
+    artifact_path           TEXT NOT NULL UNIQUE,
     trained_at              TIMESTAMPTZ NOT NULL
 );
+
+CREATE TABLE model_run (
+    run_id                  BIGSERIAL PRIMARY KEY,
+    artifact_id             BIGINT REFERENCES model_artifact(artifact_id) NOT NULL,
+    decision_threshold      REAL NOT NULL DEFAULT 0.5 CHECK (decision_threshold BETWEEN 0 AND 1),
+    status                  TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'completed', 'failed')),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_at              TIMESTAMPTZ,
+    completed_at            TIMESTAMPTZ,
+    model_accuracy          REAL,
+    model_precision         REAL,
+    model_recall            REAL,
+    model_f1                REAL,
+    model_pr_auc            REAL
+);
+
+CREATE INDEX idx_model_run_artifact ON model_run(artifact_id);
 
 CREATE TABLE transaction_ (
     transaction_id          BIGSERIAL PRIMARY KEY,
