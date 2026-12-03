@@ -260,6 +260,7 @@ type RunStatus struct {
 	RunID           int64    `json:"run_id"`
 	Status          string   `json:"status"`
 	PredictionCount int64    `json:"prediction_count"`
+	Threshold       float32  `json:"threshold"`
 	Accuracy        *float32 `json:"accuracy"`
 	Precision       *float32 `json:"precision"`
 	Recall          *float32 `json:"recall"`
@@ -271,14 +272,15 @@ func CreateRun(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	artifactID int64,
+	threshold float32,
 ) (int64, error) {
 	var runID int64
 
 	err := pool.QueryRow(ctx, `
-		INSERT INTO model_run (artifact_id)
-		VALUES ($1)
+		INSERT INTO model_run (artifact_id, decision_threshold)
+		VALUES ($1, $2)
 		RETURNING run_id
-	`, artifactID).Scan(&runID)
+	`, artifactID, threshold).Scan(&runID)
 	if err != nil {
 		return 0, fmt.Errorf("create prediction run: %w", err)
 	}
@@ -295,6 +297,7 @@ func GetRunStatus(ctx context.Context, pool *pgxpool.Pool, runID int64) (RunStat
 			r.run_id,
 			r.status,
 			(SELECT count(*) FROM prediction p WHERE p.run_id = r.run_id),
+			r.decision_threshold,
 			r.model_accuracy,
 			r.model_precision,
 			r.model_recall,
@@ -305,6 +308,7 @@ func GetRunStatus(ctx context.Context, pool *pgxpool.Pool, runID int64) (RunStat
 		&status.RunID,
 		&status.Status,
 		&status.PredictionCount,
+		&status.Threshold,
 		&status.Accuracy,
 		&status.Precision,
 		&status.Recall,
@@ -346,6 +350,7 @@ func ListRunStatuses(
             r.run_id,
             r.status,
             (SELECT count(*) FROM prediction p WHERE p.run_id = r.run_id),
+			r.decision_threshold
             r.model_accuracy,
             r.model_precision,
             r.model_recall,
@@ -367,6 +372,7 @@ func ListRunStatuses(
 			&run.RunID,
 			&run.Status,
 			&run.PredictionCount,
+			&run.Threshold,
 			&run.Accuracy,
 			&run.Precision,
 			&run.Recall,

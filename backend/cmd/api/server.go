@@ -77,21 +77,33 @@ func (api *apiServer) getRunStatusHandler(w http.ResponseWriter, r *http.Request
 // createRunHandler creates a prediction run and starts processing it in the background
 func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		ArtifactID int64 `json:"artifact_id"`
+		ArtifactID int64    `json:"artifact_id"`
+		Threshold  *float32 `json:"threshold"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "request body must contain a valid artifact ID",
+			"error": "request body must contain a valid artifact ID and an optional decision threshold",
 		})
 		return
 	}
 
 	if request.ArtifactID <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "Artifact id must be a positive integer",
+			"error": "artifact id must be a positive integer",
 		})
 		return
+	}
+
+	threshold := float32(0.5)
+	if request.Threshold != nil {
+		if *request.Threshold < 0 || *request.Threshold > 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "threshold must be a float between 0 and 1",
+			})
+			return
+		}
+		threshold = *request.Threshold
 	}
 
 	model, loaded := api.models.get(request.ArtifactID)
@@ -102,7 +114,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	runID, err := database.CreateRun(r.Context(), api.pool, request.ArtifactID)
+	runID, err := database.CreateRun(r.Context(), api.pool, request.ArtifactID, threshold)
 	if err != nil {
 		log.Printf("create prediction run: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
@@ -113,7 +125,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		jobCtx := context.Background()
-		if err := processPredictionRun(jobCtx, api.pool, model, runID); err != nil {
+		if err := processPredictionRun(jobCtx, api.pool, model, runID, threshold); err != nil {
 			log.Printf("process prediction run %d: %v", runID, err)
 		}
 	}()

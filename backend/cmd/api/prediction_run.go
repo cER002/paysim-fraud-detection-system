@@ -19,6 +19,7 @@ func processPredictionRun(
 	pool *pgxpool.Pool,
 	model *onnx.FraudModel,
 	runID int64,
+	threshold float32,
 ) (err error) {
 	if err := database.StartRun(ctx, pool, runID); err != nil {
 		return fmt.Errorf("start prediction run: %w", err)
@@ -71,7 +72,7 @@ func processPredictionRun(
 		for i, prediction := range predictions {
 			results[i] = database.PredictionResult{
 				TransactionID: transactions[i].ID,
-				IsFlagged:     prediction.Class1Probability >= 0.5,
+				IsFlagged:     prediction.Class1Probability >= threshold,
 				Confidence:    prediction.Class1Probability,
 			}
 		}
