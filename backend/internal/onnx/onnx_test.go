@@ -1,6 +1,7 @@
 package onnx
 
 import (
+	"math"
 	"os"
 	"testing"
 )
@@ -54,27 +55,18 @@ func TestBatchPredict(t *testing.T) {
 		t.Fatalf("got %d predictions, want %d", len(batch), len(rows))
 	}
 
-	for i, row := range rows {
-		label, probability, err := model.Predict(
-			row.TypeName,
-			row.Amount,
-			row.OriginBalanceOld,
-			row.DestinationBalanceOld,
-		)
-		if err != nil {
-			t.Fatalf("individual prediction %d: %v", i, err)
+	wantLabels := []int64{1, 0}
+	wantProbabilities := []float32{0.92, 0}
+
+	for i, prediction := range batch {
+		if prediction.Label != wantLabels[i] {
+			t.Errorf("prediction %d label = %d, want %d",
+				i, prediction.Label, wantLabels[i])
 		}
 
-		if batch[i].Label != label {
-			t.Errorf("prediction %d label = %d, want %d", i, batch[i].Label, label)
-		}
-		if batch[i].Class1Probability != probability {
-			t.Errorf(
-				"prediction %d probability = %f, want %f",
-				i,
-				batch[i].Class1Probability,
-				probability,
-			)
+		if difference := math.Abs(float64(prediction.Class1Probability - wantProbabilities[i])); difference > 0.00001 {
+			t.Errorf("prediction %d probability = %f, want approximately %f",
+				i, prediction.Class1Probability, wantProbabilities[i])
 		}
 	}
 }

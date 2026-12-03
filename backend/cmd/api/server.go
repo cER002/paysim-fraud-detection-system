@@ -1,0 +1,257 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+
+	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type apiServer struct {
+	pool   *pgxpool.Pool
+	models modelRegistry
+}
+
+// newRouter registers the API endpoints and returns their HTTP handler
+func newRouter(api *apiServer) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/ping", healthHandler)
+	mux.HandleFunc("GET /api/v1/runs", api.listRunsHandler)
+	mux.HandleFunc("POST /api/v1/runs", api.createRunHandler)
+	mux.HandleFunc("GET /api/v1/runs/{id}", api.getRunStatusHandler)
+	mux.HandleFunc("GET /api/v1/runs/{id}/predictions", api.listRunPredictionsHandler)
+	mux.HandleFunc("GET /api/v1/models", api.listModelsHandler)
+	return mux
+}
+
+// writeJSON sends a JSON response with the given HTTP status code
+func writeJSON(w http.ResponseWriter, statusCode int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		log.Printf("write JSON response: %v", err)
+	}
+}
+
+// healthHandler reports that the API process is responding
+func healthHandler(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// getRunStatusHandler returns the current status of the run named in the URL
+func (api *apiServer) getRunStatusHandler(w http.ResponseWriter, r *http.Request) {
+	runID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || runID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "run ID must be a positive integer",
+		})
+		return
+	}
+
+	status, err := database.GetRunStatus(r.Context(), api.pool, runID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeJSON(w, http.StatusNotFound, map[string]string{
+				"error": "prediction not found",
+			})
+			return
+		}
+
+		log.Printf("GET prediction run %d status: %v", runID, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not get prediction run status",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, status)
+}
+
+// createRunHandler creates a prediction run and starts processing it in the background
+func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		ArtifactID int64 `json:"artifact_id"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "request body must contain a valid artifact ID",
+		})
+		return
+	}
+
+	if request.ArtifactID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "Artifact id must be a positive integer",
+		})
+		return
+	}
+
+	model, loaded := api.models.get(request.ArtifactID)
+	if !loaded {
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "model artifact is not loaded",
+		})
+		return
+	}
+
+	runID, err := database.CreateRun(r.Context(), api.pool, request.ArtifactID)
+	if err != nil {
+		log.Printf("create prediction run: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not create prediction run",
+		})
+		return
+	}
+
+	go func() {
+		jobCtx := context.Background()
+		if err := processPredictionRun(jobCtx, api.pool, model, runID); err != nil {
+			log.Printf("process prediction run %d: %v", runID, err)
+		}
+	}()
+
+	writeJSON(w, http.StatusAccepted, map[string]int64{"run_id": runID})
+}
+
+// lisrRunsHandler returns one page of predcition runs, newest being first
+func (api *apiServer) listRunsHandler(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	limit := 20
+
+	if value := query.Get("limit"); value != "" {
+		parsedLimit, err := strconv.Atoi(value)
+		if err != nil || parsedLimit <= 0 || parsedLimit > 100 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "limit must be an integer between 1 and 100",
+			})
+			return
+		}
+		limit = parsedLimit
+	}
+
+	skip := 0
+	if value := query.Get("skip"); value != "" {
+		parsedSkip, err := strconv.Atoi(value)
+		if err != nil || parsedSkip < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "skip must be a non-negative integer",
+			})
+			return
+		}
+		skip = parsedSkip
+	}
+
+	runs, totalRuns, err := database.ListRunStatuses(
+		r.Context(),
+		api.pool,
+		skip,
+		limit,
+	)
+	if err != nil {
+		log.Printf("list prediction runs: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not list prediction runs",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"runs":       runs,
+		"total_runs": totalRuns,
+		"limit":      limit,
+		"skip":       skip,
+	})
+}
+
+func (api *apiServer) listModelsHandler(w http.ResponseWriter, r *http.Request) {
+	artifacts, err := database.ListModelArtifacts(r.Context(), api.pool)
+	if err != nil {
+		log.Printf("list model artifacts: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not list model artifacts",
+		})
+		return
+	}
+
+	loadedArtifacts := make([]database.ModelArtifact, 0, len(artifacts))
+	for _, artifact := range artifacts {
+		if _, loaded := api.models.get(artifact.ArtifactID); loaded {
+			loadedArtifacts = append(loadedArtifacts, artifact)
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"models": loadedArtifacts,
+	})
+}
+
+func (api *apiServer) listRunPredictionsHandler(w http.ResponseWriter, r *http.Request) {
+	runID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || runID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "run ID must be a positive integer",
+		})
+		return
+	}
+	query := r.URL.Query()
+	limit := 20
+
+	if value := query.Get("limit"); value != "" {
+		parsedLimit, err := strconv.Atoi(value)
+		if err != nil || parsedLimit <= 0 || parsedLimit > 100 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "limit must be an integer between 1 and 100",
+			})
+			return
+		}
+		limit = parsedLimit
+	}
+
+	skip := 0
+	if value := query.Get("skip"); value != "" {
+		parsedSkip, err := strconv.Atoi(value)
+		if err != nil || parsedSkip < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "skip must be an non-negative integer",
+			})
+			return
+		}
+		skip = parsedSkip
+	}
+
+	_, err = database.GetRunStatus(r.Context(), api.pool, runID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "prediction run not found",
+		})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not find prediction run",
+		})
+		return
+	}
+
+	predictions, total_predictions, err := database.ListRunPredictions(r.Context(), api.pool, runID, skip, limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not list predictions",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"run_id":            runID,
+		"total_predictions": total_predictions,
+		"predictions":       predictions,
+	})
+}

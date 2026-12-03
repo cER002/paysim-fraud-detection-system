@@ -3,9 +3,9 @@ services:
     ports:
       - "${DB_PORT:-5432}:5432"
 
-  redis:
-    ports:
-      - "6379:6379"
+  # redis:
+  #   ports:
+  #     - "6379:6379"
 
   backend:
     ports:

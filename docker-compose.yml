@@ -15,22 +15,22 @@ services:
       - paysim-network
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "localhost", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
-      start_period: 60s
+      start_period: 120s
       interval: 10s
       retries: 3
 
-  redis:
-    image: redis:8-alpine
-    restart: unless-stopped
-    volumes:
-      - redisdata:/data
-    command: ["redis-server", "--appendonly", "yes"]
-    networks:
-      - paysim-network
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      retries: 3
+  # redis:
+  #   image: redis:8-alpine
+  #   restart: unless-stopped
+  #   volumes:
+  #     - redisdata:/data
+  #   command: ["redis-server", "--appendonly", "yes"]
+  #   networks:
+  #     - paysim-network
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 10s
+  #     retries: 3
 
   backend:
     build:
@@ -40,13 +40,14 @@ services:
     volumes:
       - ./ml/models:/models:ro
     environment:
-      DB_HOST:      postgres
-      DB_PORT:      "5432"
-      DB_USER:      ${POSTGRES_USER}
-      DB_PASSWORD:  ${POSTGRES_PASSWORD}
-      DB_NAME:      ${POSTGRES_DB}
-      REDIS_ADDR:   "redis:6379"
-      PORT:         "8080"
+      DB_HOST:            postgres
+      DB_PORT:            "5432"
+      POSTGRES_USER:      ${POSTGRES_USER}
+      POSTGRES_PASSWORD:  ${POSTGRES_PASSWORD}
+      POSTGRES_DB:        ${POSTGRES_DB}
+      MODELS_ROOT:        /models
+      # REDIS_ADDR:         "redis:6379"
+      PORT:               "8080"
     networks:
       - paysim-network
     depends_on:
@@ -61,4 +62,4 @@ networks:
 
 volumes:
   pgdata:
-  redisdata:
+  # redisdata:

@@ -9,20 +9,14 @@ import (
 	ort "github.com/yalue/onnxruntime_go"
 )
 
-// FraudModel holds a loaded ONNX session with its tensors
+// FraudModel holds a loaded ONNX session
 type FraudModel struct {
-	mu                    sync.Mutex
-	closed                bool
-	session               *ort.AdvancedSession
-	typeName              *ort.StringTensor
-	amount                *ort.Tensor[float32]
-	originBalanceOld      *ort.Tensor[float32]
-	destinationBalanceOld *ort.Tensor[float32]
-	label                 *ort.Tensor[int64]
-	probabilities         *ort.Tensor[float32]
+	mu      sync.Mutex
+	closed  bool
+	session *ort.DynamicAdvancedSession
 }
 
-// NewFraudModel creates a FraudModel with its input and output tensors
+// NewFraudModel creates a FraudModel with a dynamic ONNX session
 func NewFraudModel(modelPath string) (model *FraudModel, err error) {
 	model = &FraudModel{}
 
@@ -33,37 +27,7 @@ func NewFraudModel(modelPath string) (model *FraudModel, err error) {
 		}
 	}()
 
-	model.typeName, err = ort.NewStringTensor(ort.NewShape(1, 1))
-	if err != nil {
-		return model, fmt.Errorf("create type_name tensor: %w", err)
-	}
-
-	model.amount, err = ort.NewTensor(ort.NewShape(1, 1), []float32{0})
-	if err != nil {
-		return model, fmt.Errorf("create amount tensor: %w", err)
-	}
-
-	model.originBalanceOld, err = ort.NewTensor(ort.NewShape(1, 1), []float32{0})
-	if err != nil {
-		return model, fmt.Errorf("create origin_balance_old tensor: %w", err)
-	}
-
-	model.destinationBalanceOld, err = ort.NewTensor(ort.NewShape(1, 1), []float32{0})
-	if err != nil {
-		return model, fmt.Errorf("create destination_balance_old tensor: %w", err)
-	}
-
-	model.label, err = ort.NewEmptyTensor[int64](ort.NewShape(1))
-	if err != nil {
-		return model, fmt.Errorf("create label tensor: %w", err)
-	}
-
-	model.probabilities, err = ort.NewEmptyTensor[float32](ort.NewShape(1, 2))
-	if err != nil {
-		return model, fmt.Errorf("create probabilities tensor: %w", err)
-	}
-
-	model.session, err = ort.NewAdvancedSession(
+	model.session, err = ort.NewDynamicAdvancedSession(
 		modelPath,
 		[]string{
 			"type_name",
@@ -72,13 +36,6 @@ func NewFraudModel(modelPath string) (model *FraudModel, err error) {
 			"destination_balance_old",
 		},
 		[]string{"label", "probabilities"},
-		[]ort.Value{
-			model.typeName,
-			model.amount,
-			model.originBalanceOld,
-			model.destinationBalanceOld,
-		},
-		[]ort.Value{model.label, model.probabilities},
 		nil,
 	)
 	if err != nil {
@@ -88,6 +45,7 @@ func NewFraudModel(modelPath string) (model *FraudModel, err error) {
 	return model, nil
 }
 
+// Close destroys the FraudModel's session
 func (m *FraudModel) Close() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -103,65 +61,25 @@ func (m *FraudModel) Close() error {
 		err = errors.Join(err, m.session.Destroy())
 	}
 
-	if m.label != nil {
-		err = errors.Join(err, m.label.Destroy())
-	}
-
-	if m.probabilities != nil {
-		err = errors.Join(err, m.probabilities.Destroy())
-	}
-
-	if m.destinationBalanceOld != nil {
-		err = errors.Join(err, m.destinationBalanceOld.Destroy())
-	}
-
-	if m.originBalanceOld != nil {
-		err = errors.Join(err, m.originBalanceOld.Destroy())
-	}
-
-	if m.amount != nil {
-		err = errors.Join(err, m.amount.Destroy())
-	}
-
-	if m.typeName != nil {
-		err = errors.Join(err, m.typeName.Destroy())
-	}
-
 	return err
 }
 
-func (m *FraudModel) Predict(typeName string,
+// Predict does a single prediction by calling BatchPredict with one row
+func (m *FraudModel) Predict(
+	typeName string,
 	amount, originBalanceOld, destinationBalanceOld float32,
-) (label int64, fraudProbability float32, err error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.closed {
-		return 0, 0, fmt.Errorf("Fraud model is closed")
+) (label int64, class1Probability float32, err error) {
+	predictions, err := m.BatchPredict([]TransactionFeatures{{
+		TypeName:              typeName,
+		Amount:                amount,
+		OriginBalanceOld:      originBalanceOld,
+		DestinationBalanceOld: destinationBalanceOld,
+	}})
+	if err != nil {
+		return 0, 0, err
 	}
 
-	if err := m.typeName.SetContents([]string{typeName}); err != nil {
-		return 0, 0, fmt.Errorf("SET type_name: %w", err)
-	}
-
-	m.amount.GetData()[0] = amount
-	m.originBalanceOld.GetData()[0] = originBalanceOld
-	m.destinationBalanceOld.GetData()[0] = destinationBalanceOld
-
-	if err := m.session.Run(); err != nil {
-		return 0, 0, fmt.Errorf("RUN ONNX model: %w", err)
-	}
-
-	labels := m.label.GetData()
-	probabilities := m.probabilities.GetData()
-	if len(labels) != 1 || len(probabilities) != 2 {
-		return 0, 0, fmt.Errorf("Unexpected output sizes: labels=%d probabilities=%d",
-			len(labels),
-			len(probabilities),
-		)
-	}
-
-	return labels[0], probabilities[1], nil
+	return predictions[0].Label, predictions[0].Class1Probability, nil
 }
 
 // TransactionFeatures contains the model inputs for one transaction
@@ -178,31 +96,122 @@ type Prediction struct {
 	Class1Probability float32
 }
 
-// BatchPredict predicts each transaction and returns results in the same order
-func (m *FraudModel) BatchPredict(rows []TransactionFeatures) ([]Prediction, error) {
-	predictions := make([]Prediction, 0, len(rows))
+// BatchPredict runs ONNX once for all rows and returns results in the same order
+func (m *FraudModel) BatchPredict(rows []TransactionFeatures) (predictions []Prediction, err error) {
+	if len(rows) == 0 {
+		return []Prediction{}, nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.closed {
+		return nil, fmt.Errorf("fraud model is closed")
+	}
+
+	shape := ort.NewShape(int64(len(rows)), 1)
+	typeNames := make([]string, len(rows))
+	amounts := make([]float32, len(rows))
+	originBalances := make([]float32, len(rows))
+	destinationBalances := make([]float32, len(rows))
 
 	for i, row := range rows {
-		label, probability, err := m.Predict(
-			row.TypeName,
-			row.Amount,
-			row.OriginBalanceOld,
-			row.DestinationBalanceOld,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("predict row %d: %w", i, err)
-		}
+		typeNames[i] = row.TypeName
+		amounts[i] = row.Amount
+		originBalances[i] = row.OriginBalanceOld
+		destinationBalances[i] = row.DestinationBalanceOld
+	}
 
-		predictions = append(predictions, Prediction{
+	typeTensor, err := ort.NewStringTensor(shape)
+	if err != nil {
+		return nil, fmt.Errorf("create type_name batch tensor: %w", err)
+	}
+	defer func() {
+		err = errors.Join(err, typeTensor.Destroy())
+	}()
+
+	if err := typeTensor.SetContents(typeNames); err != nil {
+		return nil, fmt.Errorf("set type_name batch tensor: %w", err)
+	}
+
+	amountTensor, err := ort.NewTensor(shape, amounts)
+	if err != nil {
+		return nil, fmt.Errorf("create amount batch tensor: %w", err)
+	}
+	defer func() {
+		err = errors.Join(err, amountTensor.Destroy())
+	}()
+
+	originTensor, err := ort.NewTensor(shape, originBalances)
+	if err != nil {
+		return nil, fmt.Errorf("create origin_balance_old batch tensor: %w", err)
+	}
+	defer func() {
+		err = errors.Join(err, originTensor.Destroy())
+	}()
+
+	destinationTensor, err := ort.NewTensor(shape, destinationBalances)
+	if err != nil {
+		return nil, fmt.Errorf("create destination_balance_old batch tensor: %w", err)
+	}
+	defer func() {
+		err = errors.Join(err, destinationTensor.Destroy())
+	}()
+
+	inputs := []ort.Value{
+		typeTensor,
+		amountTensor,
+		originTensor,
+		destinationTensor,
+	}
+	outputs := []ort.Value{nil, nil}
+
+	// The dynamic session creates these output tensors during Run
+	defer func() {
+		for _, output := range outputs {
+			if output != nil {
+				err = errors.Join(err, output.Destroy())
+			}
+		}
+	}()
+
+	if err := m.session.Run(inputs, outputs); err != nil {
+		return nil, fmt.Errorf("run ONNX batch: %w", err)
+	}
+
+	labelsTensor, ok := outputs[0].(*ort.Tensor[int64])
+	if !ok {
+		return nil, fmt.Errorf("unexpected label output type %T", outputs[0])
+	}
+
+	probabilitiesTensor, ok := outputs[1].(*ort.Tensor[float32])
+	if !ok {
+		return nil, fmt.Errorf("unexpected probabilities output type %T", outputs[1])
+	}
+
+	labels := labelsTensor.GetData()
+	probabilities := probabilitiesTensor.GetData()
+	if len(labels) != len(rows) || len(probabilities) != len(rows)*2 {
+		return nil, fmt.Errorf(
+			"unexpected output sizes: labels=%d probabilities=%d rows=%d",
+			len(labels),
+			len(probabilities),
+			len(rows),
+		)
+	}
+
+	predictions = make([]Prediction, len(rows))
+	for i, label := range labels {
+		predictions[i] = Prediction{
 			Label:             label,
-			Class1Probability: probability,
-		})
+			Class1Probability: probabilities[2*i+1],
+		}
 	}
 
 	return predictions, nil
 }
 
-// InitializeRuntime takes in the libonnxruntime.so path and intializes the environment
+// InitializeRuntime takes in the libonnxruntime.so path and initializes the environment
 // it should be called before any model or prediction
 func InitializeRuntime(sharedLibraryPath string) error {
 	if sharedLibraryPath == "" {

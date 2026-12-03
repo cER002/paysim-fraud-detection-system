@@ -1,5 +1,70 @@
 # Database
 
+## Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    TRANSACTION_TYPE ||--o{ TRANSACTION_ : classifies
+    ACCOUNT ||--o{ TRANSACTION_ : originates
+    ACCOUNT ||--o{ TRANSACTION_ : receives
+    MODEL_ARTIFACT ||--o{ MODEL_RUN : selected_for
+    MODEL_RUN ||--o{ PREDICTION : produces
+    TRANSACTION_ ||--o{ PREDICTION : has_prediction
+
+    TRANSACTION_TYPE {
+        INT type_code PK
+        TEXT type_name UK
+    }
+
+    ACCOUNT {
+        TEXT account_id PK
+    }
+
+    TRANSACTION_ {
+        BIGINT transaction_id PK
+        INT type_code FK
+        TEXT origin_account_id FK
+        TEXT destination_account_id FK
+        NUMERIC amount
+        INT step
+        BOOLEAN is_fraud
+    }
+
+    MODEL_ARTIFACT {
+        BIGINT artifact_id PK
+        TEXT artifact_path UK
+        TEXT model_type
+        TEXT feature_set
+        TIMESTAMPTZ trained_at
+    }
+
+    MODEL_RUN {
+        BIGINT run_id PK
+        BIGINT artifact_id FK
+        REAL decision_threshold
+        TEXT status
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ completed_at
+        REAL model_accuracy
+        REAL model_precision
+        REAL model_recall
+        REAL model_f1
+        REAL model_pr_auc
+    }
+
+    PREDICTION {
+        BIGINT run_id PK, FK
+        BIGINT transaction_id PK, FK
+        BOOLEAN is_flagged
+        REAL model_confidence
+    }
+```
+
+`TRANSACTION_` is named `transaction_` in SQL because `transaction` is a
+PostgreSQL keyword. `PREDICTION` is the junction table: its composite primary
+key ensures one prediction per transaction in each run.
+
 ## Tables
 
 ### transaction_

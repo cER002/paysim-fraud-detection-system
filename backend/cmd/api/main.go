@@ -2,53 +2,51 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
+	"net/http"
 	"os"
-	"path/filepath"
+	"runtime"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/onnx"
 )
 
 func main() {
+	// err logger and init message
+	handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})
+	slog.SetDefault(slog.New(handler))
+
 	if err := run(); err != nil {
-		log.Fatal(err)
+		slog.Error("application stopped", "err", err)
+		os.Exit(1)
 	}
 }
 
 func run() (err error) {
+
+	slog.Info(
+		"starting PaySim backend",
+		"goos", runtime.GOOS,
+		"goarch", runtime.GOARCH,
+		"go_version", runtime.Version(),
+	)
+
+	// Check environment variables
 	runtimePath, ok := os.LookupEnv("ONNXRUNTIME_LIB")
 	if !ok || runtimePath == "" {
 		return fmt.Errorf("ONNXRUNTIME_LIB must be set to the ONNX Runtime shared-library path")
 	}
 
-	modelPath, ok := os.LookupEnv("ONNX_MODEL_PATH")
-	if !ok || modelPath == "" {
-		return fmt.Errorf("ONNX_MODEL_PATH must be set to the ONNX model file path")
+	modelsRoot, ok := os.LookupEnv("MODELS_ROOT")
+	if !ok || modelsRoot == "" {
+		return fmt.Errorf("MODELS_ROOT must be set to the root folder containing the ONNX models")
 	}
-
-	metricsPath := filepath.Join(filepath.Dir(modelPath), "metrics.json")
-
-	metricsJSON, err := os.ReadFile(metricsPath)
-	if err != nil {
-		return fmt.Errorf("read model metrics %q: %w", metricsPath, err)
-	}
-
-	var artifactMetrics database.ArtifactMetrics
-	if err := json.Unmarshal(metricsJSON, &artifactMetrics); err != nil {
-		return fmt.Errorf("parse model metrics %q: %w", metricsPath, err)
-	}
-
-	log.Printf("Loaded model metadata: type=%s artifact=%s",
-		artifactMetrics.ModelType,
-		artifactMetrics.ArtifactPath,
-	)
 
 	ctx := context.Background()
 
+	// open a connection pool to the PostgreSQL database
 	pool, err := database.Open(ctx, database.Config{
 		Host:     os.Getenv("DB_HOST"),
 		Port:     os.Getenv("DB_PORT"),
@@ -61,22 +59,9 @@ func run() (err error) {
 	}
 	defer pool.Close()
 
-	log.Println("Connected to PostgreSQL")
+	slog.Info("connected to PostgreSQL")
 
-	artifactID, err := database.RegisterArtifact(ctx, pool, artifactMetrics)
-	if err != nil {
-		return fmt.Errorf("register model artifact: %w", err)
-	}
-
-	log.Printf("Model artifact is registered with ID %d", artifactID)
-
-	runID, err := database.CreateRun(ctx, pool, artifactID)
-	if err != nil {
-		return fmt.Errorf("create prediction run: %w", err)
-	}
-
-	log.Printf("Created prediction run with ID %d", runID)
-
+	// prepare global ONNX runtime environment
 	if err := onnx.InitializeRuntime(runtimePath); err != nil {
 		return err
 	}
@@ -84,82 +69,35 @@ func run() (err error) {
 		err = errors.Join(err, onnx.ShutdownRuntime())
 	}()
 
-	model, err := onnx.NewFraudModel(modelPath)
+	// discover and load the models
+	registry, err := loadModelRegistry(ctx, pool, modelsRoot)
 	if err != nil {
-		return err
+		return fmt.Errorf("load model registry: %w", err)
 	}
 	defer func() {
-		err = errors.Join(err, model.Close())
+		err = errors.Join(err, registry.close())
 	}()
 
-	if err := database.StartRun(ctx, pool, runID); err != nil {
-		return fmt.Errorf("start prediction run: %w", err)
+	// check the designated port to listen within the container
+	port, ok := os.LookupEnv("PORT")
+	if !ok || port == "" {
+		port = "8080"
 	}
 
-	log.Printf("Started prediction run %d", runID)
-
-	const (
-		pageSize = 100
-		maxPages = 10
-	)
-	var afterID int64
-
-	for page := range maxPages {
-		transactions, err := database.NextTransactions(ctx, pool, afterID, pageSize)
-		if err != nil {
-			return fmt.Errorf("read transaction page %d: %w", page+1, err)
-		}
-		if len(transactions) == 0 {
-			log.Println("No more transactions to read")
-			break
-		}
-
-		features := make([]onnx.TransactionFeatures, len(transactions))
-		for i, transaction := range transactions {
-			features[i] = onnx.TransactionFeatures{
-				TypeName:              transaction.TypeName,
-				Amount:                transaction.Amount,
-				OriginBalanceOld:      transaction.OriginBalanceOld,
-				DestinationBalanceOld: transaction.DestinationBalanceOld,
-			}
-		}
-
-		predictions, err := model.BatchPredict(features)
-		if err != nil {
-			return fmt.Errorf("predict transaction page %d: %w", page+1, err)
-		}
-
-		results := make([]database.PredictionResult, len(predictions))
-
-		for i, prediction := range predictions {
-			results[i] = database.PredictionResult{
-				TransactionID: transactions[i].ID,
-				IsFlagged:     prediction.Class1Probability >= 0.5,
-				Confidence:    prediction.Class1Probability,
-			}
-		}
-
-		if err := database.SavePredictions(ctx, pool, runID, results); err != nil {
-			return fmt.Errorf("save predictions for page %d: %w", page+1, err)
-		}
-
-		for i, prediction := range predictions {
-			log.Printf(
-				"Prediction for transaction %d: label=%d class-1 probability=%.6f",
-				transactions[i].ID,
-				prediction.Label,
-				prediction.Class1Probability,
-			)
-		}
-
-		afterID = transactions[len(transactions)-1].ID
+	// construct the server and pass the registry along with the database connection
+	server := &http.Server{
+		Addr: ":" + port,
+		Handler: newRouter(&apiServer{
+			pool:   pool,
+			models: registry,
+		}),
 	}
 
-	if err := database.CompleteRun(ctx, pool, runID); err != nil {
-		return fmt.Errorf("complete prediction run: %w", err)
+	// start listening
+	slog.Info("starting HTTP server", "address", server.Addr)
+	if err := server.ListenAndServe(); err != nil {
+		return fmt.Errorf("serve HTTP: %w", err)
 	}
-
-	log.Printf("Completed prediction run %d", runID)
 
 	return nil
 }
