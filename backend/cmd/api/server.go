@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"sync"
@@ -40,7 +40,7 @@ func writeJSON(w http.ResponseWriter, statusCode int, body any) {
 	w.WriteHeader(statusCode)
 
 	if err := json.NewEncoder(w).Encode(body); err != nil {
-		log.Printf("write JSON response: %v", err)
+		slog.Error("write JSON response", "err", err)
 	}
 }
 
@@ -68,7 +68,7 @@ func (api *apiServer) getRunStatusHandler(w http.ResponseWriter, r *http.Request
 			return
 		}
 
-		log.Printf("GET prediction run %d status: %v", runID, err)
+		slog.Error("get prediction run status", "run_id", runID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not get prediction run status",
 		})
@@ -120,7 +120,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 
 	runID, err := database.CreateRun(r.Context(), api.pool, request.ArtifactID, threshold)
 	if err != nil {
-		log.Printf("create prediction run: %v", err)
+		slog.Error("create prediction run", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not create prediction run",
 		})
@@ -130,7 +130,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 	api.wg.Go(func() {
 		jobCtx := context.Background()
 		if err := prediction.BatchRun(jobCtx, api.pool, model, runID, threshold); err != nil {
-			log.Printf("process prediction run %d: %v", runID, err)
+			slog.Error("process prediction run", "run_id", runID, "err", err)
 		}
 	})
 
@@ -172,7 +172,7 @@ func (api *apiServer) listRunsHandler(w http.ResponseWriter, r *http.Request) {
 		limit,
 	)
 	if err != nil {
-		log.Printf("list prediction runs: %v", err)
+		slog.Error("list prediction runs", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not list prediction runs",
 		})
@@ -190,7 +190,7 @@ func (api *apiServer) listRunsHandler(w http.ResponseWriter, r *http.Request) {
 func (api *apiServer) listModelsHandler(w http.ResponseWriter, r *http.Request) {
 	artifacts, err := database.ListModelArtifacts(r.Context(), api.pool)
 	if err != nil {
-		log.Printf("list model artifacts: %v", err)
+		slog.Error("list model artifacts", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not list model artifacts",
 		})
@@ -251,6 +251,7 @@ func (api *apiServer) listRunPredictionsHandler(w http.ResponseWriter, r *http.R
 		return
 	}
 	if err != nil {
+		slog.Error("find prediction run", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not find prediction run",
 		})
@@ -259,6 +260,7 @@ func (api *apiServer) listRunPredictionsHandler(w http.ResponseWriter, r *http.R
 
 	predictions, total_predictions, err := database.ListRunPredictions(r.Context(), api.pool, runID, skip, limit)
 	if err != nil {
+		slog.Error("list predictions", "run_id", runID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not list predictions",
 		})

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"time"
 
@@ -48,8 +47,8 @@ func BatchRun(
 		if err != nil {
 			return fmt.Errorf("read transaction page %d: %w", page+1, err)
 		}
+
 		if len(transactions) == 0 {
-			log.Println("No more transactions to read")
 			break
 		}
 
@@ -83,14 +82,6 @@ func BatchRun(
 
 		totalProcessed += len(transactions)
 
-		if (page+1)%1000 == 0 {
-			slog.Info(
-				"prediction progress",
-				"run_id", runID,
-				"transactions_processed", totalProcessed,
-			)
-		}
-
 		afterID = transactions[len(transactions)-1].ID
 	}
 
@@ -99,8 +90,9 @@ func BatchRun(
 	}
 
 	runCompleted = true
-	slog.Info("Compeleted prediction run",
+	slog.Info("Completed prediction run",
 		"run_id", runID,
+		"decision_threshold", threshold,
 		"transactions_processed", totalProcessed,
 	)
 	return nil

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -84,7 +84,7 @@ func InitializeRegistry(
 		}
 
 		registry[artifactID] = model
-		log.Printf("Loaded ONNX model for artifact %d (%s)", artifactID, artifact.ArtifactPath)
+		slog.Info("loaded ONNX model for artifact", "artifact_id", artifactID, "artifact_path", modelPath)
 	}
 
 	return registry, nil
