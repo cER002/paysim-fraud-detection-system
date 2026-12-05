@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/prediction"
@@ -18,6 +19,7 @@ import (
 type apiServer struct {
 	pool   *pgxpool.Pool
 	models reg.ModelRegistry
+	wg     *sync.WaitGroup
 }
 
 // newRouter registers the API endpoints and returns their HTTP handler
@@ -125,12 +127,12 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	go func() {
+	api.wg.Go(func() {
 		jobCtx := context.Background()
 		if err := prediction.BatchRun(jobCtx, api.pool, model, runID, threshold); err != nil {
 			log.Printf("process prediction run %d: %v", runID, err)
 		}
-	}()
+	})
 
 	writeJSON(w, http.StatusAccepted, map[string]int64{"run_id": runID})
 }

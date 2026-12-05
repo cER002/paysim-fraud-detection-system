@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"runtime"
+	"sync"
+	"syscall"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/onnx"
@@ -20,7 +23,7 @@ func main() {
 	slog.SetDefault(slog.New(handler))
 
 	if err := run(); err != nil {
-		slog.Error("application stopped", "err", err)
+		slog.Error("server stopped", "err", err)
 		os.Exit(1)
 	}
 }
@@ -100,21 +103,55 @@ func run() (err error) {
 		port = "8080"
 	}
 
+	// waiting groups is for the goroutines that handle batch predictions
+	wg := new(sync.WaitGroup)
+
 	// construct the server and pass the registry along with the database connection
 	server := &http.Server{
 		Addr: ":" + port,
 		Handler: newRouter(&apiServer{
 			pool:   pool,
 			models: registry,
+			wg:     wg,
 		}),
 	}
 
-	// start listening
-	slog.Info("starting HTTP server", "address", server.Addr)
+	// custom handle to gracefully handle shutdown requests
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	if err := server.ListenAndServe(); err != nil {
-		return fmt.Errorf("serve HTTP: %w", err)
+	// start listening
+	serverErrors := make(chan error, 1)
+	go func() {
+		slog.Info("starting HTTP server", "address", server.Addr)
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	// handle server shutdown
+	var serverErr error
+	select {
+	case serverErr = <-serverErrors:
+		// The server stopped due to an error
+	case <-signalCtx.Done():
+		slog.Info("Shutdown signal received")
 	}
 
-	return nil
+	// Server cleanup
+	shutdownErr := server.Shutdown(context.Background())
+	wg.Wait()
+
+	// Expected error when Shutdown() closes the server
+	if errors.Is(serverErr, http.ErrServerClosed) {
+		serverErr = nil
+	}
+
+	if serverErr != nil {
+		serverErr = fmt.Errorf("serve HTTP: %w", serverErr)
+	}
+
+	if shutdownErr != nil {
+		shutdownErr = fmt.Errorf("shut down HTTP: %w", shutdownErr)
+	}
+
+	return errors.Join(serverErr, shutdownErr)
 }
