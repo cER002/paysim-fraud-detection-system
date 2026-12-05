@@ -11,6 +11,7 @@ import (
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/onnx"
+	reg "github.com/cER002/paysim-fraud-detection-system/backend/internal/registry"
 )
 
 func main() {
@@ -44,15 +45,30 @@ func run() (err error) {
 		return fmt.Errorf("MODELS_ROOT must be set to the root folder containing the ONNX models")
 	}
 
+	postgresUser, ok := os.LookupEnv("POSTGRES_USER")
+	if !ok || postgresUser == "" {
+		return fmt.Errorf("POSTGRES_USER must be set to the database username")
+	}
+
+	postgresPassword, ok := os.LookupEnv("POSTGRES_PASSWORD")
+	if !ok || postgresPassword == "" {
+		return fmt.Errorf("POSTGRES_PASSWORD must be set to the database password")
+	}
+
+	postgresDB, ok := os.LookupEnv("POSTGRES_DB")
+	if !ok || postgresDB == "" {
+		return fmt.Errorf("POSTGRES_DB must be set to the database name")
+	}
+
 	ctx := context.Background()
 
 	// open a connection pool to the PostgreSQL database
 	pool, err := database.Open(ctx, database.Config{
 		Host:     os.Getenv("DB_HOST"),
 		Port:     os.Getenv("DB_PORT"),
-		User:     os.Getenv("POSTGRES_USER"),
-		Password: os.Getenv("POSTGRES_PASSWORD"),
-		Database: os.Getenv("POSTGRES_DB"),
+		User:     postgresUser,
+		Password: postgresPassword,
+		Database: postgresDB,
 	})
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -62,7 +78,7 @@ func run() (err error) {
 	slog.Info("connected to PostgreSQL")
 
 	// prepare global ONNX runtime environment
-	if err := onnx.InitializeRuntime(runtimePath); err != nil {
+	if err = onnx.InitializeRuntime(runtimePath); err != nil {
 		return err
 	}
 	defer func() {
@@ -70,12 +86,12 @@ func run() (err error) {
 	}()
 
 	// discover and load the models
-	registry, err := loadModelRegistry(ctx, pool, modelsRoot)
+	registry, err := reg.InitializeRegistry(ctx, pool, modelsRoot)
 	if err != nil {
 		return fmt.Errorf("load model registry: %w", err)
 	}
 	defer func() {
-		err = errors.Join(err, registry.close())
+		err = errors.Join(err, registry.Close())
 	}()
 
 	// check the designated port to listen within the container
@@ -95,6 +111,7 @@ func run() (err error) {
 
 	// start listening
 	slog.Info("starting HTTP server", "address", server.Addr)
+
 	if err := server.ListenAndServe(); err != nil {
 		return fmt.Errorf("serve HTTP: %w", err)
 	}

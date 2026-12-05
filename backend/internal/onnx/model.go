@@ -1,4 +1,3 @@
-// Package onnx loads and runs the PaySim fraud detection models
 package onnx
 
 import (
@@ -130,7 +129,7 @@ func (m *FraudModel) BatchPredict(rows []TransactionFeatures) (predictions []Pre
 		err = errors.Join(err, typeTensor.Destroy())
 	}()
 
-	if err := typeTensor.SetContents(typeNames); err != nil {
+	if err = typeTensor.SetContents(typeNames); err != nil {
 		return nil, fmt.Errorf("set type_name batch tensor: %w", err)
 	}
 
@@ -175,7 +174,7 @@ func (m *FraudModel) BatchPredict(rows []TransactionFeatures) (predictions []Pre
 		}
 	}()
 
-	if err := m.session.Run(inputs, outputs); err != nil {
+	if err = m.session.Run(inputs, outputs); err != nil {
 		return nil, fmt.Errorf("run ONNX batch: %w", err)
 	}
 
@@ -209,30 +208,4 @@ func (m *FraudModel) BatchPredict(rows []TransactionFeatures) (predictions []Pre
 	}
 
 	return predictions, nil
-}
-
-// InitializeRuntime takes in the libonnxruntime.so path and initializes the environment
-// it should be called before any model or prediction
-func InitializeRuntime(sharedLibraryPath string) error {
-	if sharedLibraryPath == "" {
-		return fmt.Errorf("ONNXRUNTIME_LIB is not set")
-	}
-
-	ort.SetSharedLibraryPath(sharedLibraryPath)
-
-	if err := ort.InitializeEnvironment(); err != nil {
-		return fmt.Errorf("An error has occurred while initializing the ONNX env: %w", err)
-	}
-
-	return nil
-}
-
-// ShutdownRuntime destroys the current global environment
-// it should be called after every model and on going prediction is cleaned up
-func ShutdownRuntime() error {
-	if err := ort.DestroyEnvironment(); err != nil {
-		return fmt.Errorf("An error has occurred while shutting down the ONNX env: %w", err)
-	}
-
-	return nil
 }

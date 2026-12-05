@@ -9,13 +9,15 @@ import (
 	"strconv"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
+	"github.com/cER002/paysim-fraud-detection-system/backend/internal/prediction"
+	reg "github.com/cER002/paysim-fraud-detection-system/backend/internal/registry"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type apiServer struct {
 	pool   *pgxpool.Pool
-	models modelRegistry
+	models reg.ModelRegistry
 }
 
 // newRouter registers the API endpoints and returns their HTTP handler
@@ -106,7 +108,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 		threshold = *request.Threshold
 	}
 
-	model, loaded := api.models.get(request.ArtifactID)
+	model, loaded := api.models.Get(request.ArtifactID)
 	if !loaded {
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error": "model artifact is not loaded",
@@ -125,7 +127,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		jobCtx := context.Background()
-		if err := processPredictionRun(jobCtx, api.pool, model, runID, threshold); err != nil {
+		if err := prediction.BatchRun(jobCtx, api.pool, model, runID, threshold); err != nil {
 			log.Printf("process prediction run %d: %v", runID, err)
 		}
 	}()
@@ -195,7 +197,7 @@ func (api *apiServer) listModelsHandler(w http.ResponseWriter, r *http.Request) 
 
 	loadedArtifacts := make([]database.ModelArtifact, 0, len(artifacts))
 	for _, artifact := range artifacts {
-		if _, loaded := api.models.get(artifact.ArtifactID); loaded {
+		if _, loaded := api.models.Get(artifact.ArtifactID); loaded {
 			loadedArtifacts = append(loadedArtifacts, artifact)
 		}
 	}

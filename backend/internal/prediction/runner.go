@@ -1,4 +1,4 @@
-package main
+package prediction
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// processPredictionRun predicts and saves a bounded set of transactions for a run.
-func processPredictionRun(
+// BatchRun predicts and saves prediction for the whole dataset
+func BatchRun(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	model *onnx.FraudModel,
@@ -39,7 +39,7 @@ func processPredictionRun(
 		err = errors.Join(err, database.FailRun(failCtx, pool, runID))
 	}()
 
-	const pageSize = 100
+	const pageSize = 1000
 	var afterID int64
 	totalProcessed := 0
 
@@ -83,7 +83,7 @@ func processPredictionRun(
 
 		totalProcessed += len(transactions)
 
-		if (page+1)%100 == 0 {
+		if (page+1)%1000 == 0 {
 			slog.Info(
 				"prediction progress",
 				"run_id", runID,
