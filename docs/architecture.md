@@ -1,14 +1,13 @@
 # Architecture
 
-## Target architecture
+## Architecture
 
 The system integrates PostgreSQL, a Go API, ONNX model artifacts, and a React
 dashboard. Python is used offline to train and evaluate models from data read
 from PostgreSQL. It writes an ONNX artifact and a `metrics.json` file for each
-trained model. The Go backend is intended to register artifact metadata in
-`model_artifact`, read transactions from PostgreSQL in bounded batches, run
-inference, and persist each execution in `model_run` with per-transaction
-predictions.
+trained model. The Go backend registers artifact metadata in `model_artifact`,
+reads transactions from PostgreSQL in bounded batches, runs inference, and
+persists each execution in `model_run` with per-transaction predictions.
 
 ```mermaid
 flowchart LR
@@ -19,21 +18,18 @@ flowchart LR
 
     subgraph Compose[Docker Compose]
         subgraph BackendContainer[Backend container]
-            API[Go API<br/>planned]
+            API[Go API]
             ORT[ONNX Runtime native library<br/>copied into image]
             MountedModel[ONNX model<br/>read-only mount at /models]
-            API -->|inference, planned| ORT
+            API -->|inference| ORT
             ORT --> MountedModel
         end
         subgraph PostgreSQLContainer[PostgreSQL container]
             PG[(PostgreSQL database)]
         end
-        subgraph RedisContainer[Redis container]
-            Redis[(Redis service<br/>not integrated)]
-        end
     end
 
-    API -->|SQL read/write, planned| PG
+    API -->|SQL read/write| PG
     Artifacts -->|bind mount, read-only| MountedModel
 ```
 
@@ -46,29 +42,31 @@ flowchart LR
 - **Training:** [`../ml/src/paysim_ml/`](../ml/src/paysim_ml/) reads training
   data from PostgreSQL, trains the classifiers, and exports ONNX models and
   metrics. Generated artifacts are ignored by Git.
-- **Go backend:** The Docker image includes the native ONNX Runtime library,
-  and Compose mounts `ml/models/` read-only at `/models`. The current Go
-  `main` is still a stub; it does not yet initialize ONNX Runtime, load model
-  metadata, expose REST endpoints, query transactions, or persist predictions.
+- **Go backend:** The API initializes ONNX Runtime, discovers and eagerly loads
+  model artifacts, serves REST endpoints, reads transactions in bounded
+  batches, and saves predictions and run metrics to PostgreSQL. Prediction
+  runs can select an artifact and decision threshold. The server drains HTTP
+  handlers and waits for active prediction jobs during graceful shutdown.
 - **Frontend:** React/Vite currently contains the starter scaffold; dashboard
-  pages and API integration are planned.
-- **Redis:** Compose defines the service, but application integration is
-  deferred.
+  pages and API integration remain to be implemented.
+- **Redis:** Redis is not currently enabled in Compose and is not integrated
+  into the application.
 
 The Mermaid diagram above is the current architecture reference. The image in
 `diagrams/architecture_diagram.png` is an earlier proposal snapshot and is not
 the source of truth for container boundaries or implementation status.
-The main assignment requirement still to complete is the database-to-model-to-
-database prediction flow: fetch rows from PostgreSQL, score them, save run and
-prediction records, and show results through the frontend.
+The database-to-model-to-database prediction flow is implemented in the Go
+backend. The remaining major integration work is to build the frontend for
+model selection, prediction runs, run history, and prediction results.
 
 ## Deployment
 
 Docker Compose is an orchestrator, not a container. It creates separate
-containers for PostgreSQL, Redis, and the Go backend, connected through a
-bridge network. The backend container contains the Go executable and native
-ONNX Runtime library; the trained ONNX model directory is mounted into it
-read-only. In development, the Python training script and Vite server run as
-host processes, not Compose containers, and connect to PostgreSQL through its
-published host port. The production override is incomplete because there is no
-production frontend service and the backend API is not implemented.
+containers for PostgreSQL and the Go backend, connected through a bridge
+network. The backend container contains the Go executable and native ONNX
+Runtime library; the trained ONNX model directory is mounted into it read-only.
+In development, the Python training script and Vite server run as host
+processes, not Compose containers; PostgreSQL publishes its port for host-side
+development tools. The production frontend and Nginx reverse-proxy
+configuration remain to be added. Backend CORS is intentionally deferred; a
+same-origin production setup through Nginx should not require it.

@@ -179,20 +179,20 @@ Status: accepted
 ## 19. Python only reads the database, Go writes the results
 
 Date: 2026-11-27\
-Status: accepted
+Status: superseded by decision 21
 
 - **Context:** The project needs model results saved in the database. Training happens in Python, and predictions happen in the Go backend.
-- **Decision:** Python reads data and writes `model.onnx` and `metrics.json` to a folder. Go reads those files, inserts the `model_run` row, and writes the `prediction` rows.
-- **Consequences:** Python needs no write connection or database driver. The JSON keys match the `model_run` columns, so the insert is simple. The Go API and prediction persistence flow are planned but not implemented yet.
+- **Decision:** Python reads training data and writes `model.onnx` and `metrics.json` to a folder. Go reads those files and persists prediction results.
+- **Consequences:** Python needs no write connection or database driver. [Decision 21](#21-separate-model-artifacts-from-prediction-runs) clarifies that artifact metadata is registered in `model_artifact`, while executions and results belong in `model_run` and `prediction`.
 - **Alternatives:** Python writing results directly (rejected: more code and a second place that touches the schema). Python uses the CSV file only (rejected: in favor of using the database itself)
 
 ## 20. The user chooses the decision threshold before a batch run
 
 Date: 2026-11-27\
-Status: proposed
+Status: accepted
 
 - **Context:** The model gives a fraud score, and the threshold decides which scores are flagged. A lower threshold catches more fraud but raises more false alarms.
-- **Decision:** The frontend lets the user pick the threshold before starting a batch run. It is stored in `model_run.decision_threshold`.
+- **Decision:** The create-run API accepts an optional threshold, defaults it to 0.5, and stores it in `model_run.decision_threshold`. The frontend will let the user choose this value before starting a batch run.
 - **Consequences:** Precision and recall must be computed after the run, from `prediction` joined with `is_fraud`, because they depend on the threshold.
 - **Alternatives:** A fixed 0.5 (simpler, but gives the user no control).
 
@@ -205,3 +205,30 @@ Status: accepted; supersedes decisions #2, #14, #16, and #19 where they combine 
 - **Decision:** Store each trained artifact and its `metrics.json` metadata once in `model_artifact`. Store each batch prediction execution in `model_run`, referencing its artifact. Store each transaction result in `prediction`, keyed by `(run_id, transaction_id)`.
 - **Consequences:** The same model can score the same transaction in different runs; each run gets a separate prediction record. A transaction can appear only once within a particular run because of the composite primary key. Training metrics belong to `model_artifact`; batch-run metrics belong to `model_run`.
 - **Alternatives:** Duplicate the artifact path and training metadata in every prediction run (rejected because it mixes two different lifecycles and repeats metadata).
+
+## 22. Keep Go code grouped by application responsibility
+
+Date: 2026-12-07\
+Status: accepted
+
+- **Context:** The database and ONNX files had grown difficult to navigate, and prediction orchestration coordinated persistence with inference.
+- **Decision:** Split files by cohesive responsibility while keeping related code in the same Go package. Keep HTTP startup in `cmd/api`, prediction orchestration in `internal/prediction`, artifact/model loading in `internal/registry`, persistence in `internal/database`, and ONNX model operations separate from global runtime lifecycle.
+- **Consequences:** Readers can locate workflow and resource ownership by responsibility without introducing an additional framework or public API surface. Go files in a package still share package scope and compile together.
+
+## 23. Drain requests and prediction jobs before backend resource cleanup
+
+Date: 2026-12-07\
+Status: accepted
+
+- **Context:** Active prediction jobs use PostgreSQL and ONNX model sessions; closing these resources when the process receives a termination signal could interrupt a run.
+- **Decision:** On SIGINT or SIGTERM, shut down the HTTP server, wait for accepted prediction jobs, then close model sessions, ONNX Runtime, and the database pool. Keep `/api/v1/ping` as a liveness check; add a separate readiness mechanism only if deployment orchestration later needs one.
+- **Consequences:** Shutdown waits for active work and can take as long as a prediction run. The container stop grace period must allow time for the expected workload. The ordering was manually verified with active sample runs.
+
+## 24. Defer backend CORS for the planned same-origin deployment
+
+Date: 2026-12-07\
+Status: accepted
+
+- **Context:** CORS is only needed when browser code calls an API on a different origin. The planned production setup uses Nginx to serve the frontend and proxy API requests on the same origin.
+- **Decision:** Do not add backend CORS middleware now. Revisit if frontend development or deployment uses direct cross-origin API requests; if needed, implement it once at the router boundary with a narrow origin and method allowlist.
+- **Consequences:** The production same-origin setup avoids unnecessary CORS configuration. During development, use a Vite proxy if direct browser requests otherwise cross origins.

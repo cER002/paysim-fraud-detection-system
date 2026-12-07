@@ -10,7 +10,6 @@
 | ML | Python + Scikit-learn + ONNX + uv | >=3.11.0 + >=1.9.1 + >=1.23.2 + 0.13.7 |
 | Containerization | Docker | 29.9.3, build 5457199aa5 |
 | Orchestration | Docker Compose | 5.7.0 |
-| Caching | Redis (currently deferred) | 8.x.x (redis:8-alpine) |
 
 ## Requirements
 
@@ -78,9 +77,9 @@ uv sync
 uv run --env-file=../.env train-models
 ```
 
-Compose mounts `ml/models/` into the backend at `/models` as read-only. The Go
-API does not yet load these artifacts; model loading and batch prediction are
-planned backend work.
+Compose mounts `ml/models/` into the backend at `/models` as read-only. On
+startup, the Go API discovers the artifact folders, registers their metadata
+in PostgreSQL, and loads their ONNX sessions.
 
 ### 5. Build and start the current stack
 
@@ -91,10 +90,23 @@ context, so the library prerequisite above must be satisfied before this step.
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-PostgreSQL and Redis are available in Compose. The backend container currently
-runs a stub `main` and does not yet serve the documented future REST API at
-`localhost:8080`. Redis is present in Compose but is not integrated into the
-application.
+PostgreSQL and the Go API are available in Compose. Redis is not currently
+enabled. The API listens on `localhost:8080` and provides:
+
+- `GET /api/v1/ping` for a liveness check
+- `GET /api/v1/models` for loaded model artifacts
+- `POST /api/v1/runs` to start a batch prediction run
+- `GET /api/v1/runs` and `GET /api/v1/runs/{id}` for run history and status
+- `GET /api/v1/runs/{id}/predictions` for paginated transaction predictions
+
+The create-run request accepts an `artifact_id` and an optional `threshold`
+between 0 and 1; the default threshold is 0.5. Example:
+
+```bash
+curl -i http://localhost:8080/api/v1/runs \
+  -H 'Content-Type: application/json' \
+  --data-raw '{"artifact_id":1,"threshold":0.5}'
+```
 
 ### 6. Run the frontend
 
@@ -105,7 +117,8 @@ npm run dev
 ```
 
 Opens the frontend scaffold at the URL Vite prints (usually
-`http://localhost:5173`). Dashboard/API integration is not implemented yet.
+`http://localhost:5173`). Dashboard pages and API integration are still in
+progress.
 
 ### Stop and reset
 
@@ -116,5 +129,6 @@ docker compose down -v     # stop and wipe the database (re-runs init.sql next s
 
 ## Production
 
-Not ready: there is no production frontend container, and the backend API and
-model inference flow are not implemented yet.
+Not ready: the production frontend container and Nginx reverse-proxy
+configuration are still to be implemented. The backend API and model inference
+flow are available in development.
