@@ -1,0 +1,8 @@
+.git/
+.gitignore
+.editorconfig
+*.md
+
+bin/
+*.test
+coverage.out
