@@ -129,6 +129,8 @@ func run() (err error) {
 
 	// handle server shutdown
 	var serverErr error
+
+	// select waits for either a server error or termination signal
 	select {
 	case serverErr = <-serverErrors:
 		// The server stopped due to an error
@@ -136,8 +138,10 @@ func run() (err error) {
 		slog.Info("Shutdown signal received")
 	}
 
-	// Server cleanup
+	// Server cleanup, awaits all requests to finish
 	shutdownErr := server.Shutdown(context.Background())
+	// shutdown halts until all accepted prediction jobs finish
+	// and deferred cleanup closes their database and model resources
 	wg.Wait()
 
 	// Expected error when Shutdown() closes the server

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/prediction"
@@ -24,6 +25,7 @@ type apiServer struct {
 
 // newRouter registers the API endpoints and returns their HTTP handler
 func newRouter(api *apiServer) http.Handler {
+	// request handlers
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/ping", healthHandler)
 	mux.HandleFunc("GET /api/v1/runs", api.listRunsHandler)
@@ -31,7 +33,11 @@ func newRouter(api *apiServer) http.Handler {
 	mux.HandleFunc("GET /api/v1/runs/{id}", api.getRunStatusHandler)
 	mux.HandleFunc("GET /api/v1/runs/{id}/predictions", api.listRunPredictionsHandler)
 	mux.HandleFunc("GET /api/v1/models", api.listModelsHandler)
-	return mux
+	// middleware
+	var handler http.Handler = mux
+	handler = requestLogger(handler)
+
+	return handler
 }
 
 // writeJSON sends a JSON response with the given HTTP status code
@@ -42,6 +48,61 @@ func writeJSON(w http.ResponseWriter, statusCode int, body any) {
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		slog.Error("write JSON response", "err", err)
 	}
+
+}
+
+// statusRecorder captures the response status and forwards
+// the write operations to the original ResponseWriter
+// It wraps the real writer so requestLogger can observe
+// the status while the handler writes the response normally
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+// WriteHeader records and forwards only the first status code
+func (w *statusRecorder) WriteHeader(status int) {
+	if w.status != 0 {
+		return
+	}
+
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// Write records the implicit 200 status before forwarding the response body
+// Writing a body without an explicit status sends 200 OK
+func (w *statusRecorder) Write(body []byte) (int, error) {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+
+	return w.ResponseWriter.Write(body)
+}
+
+// http logger middleware, it logs request metadata and elapsed time after the handler finishes
+// the path avoids logging query values
+func requestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		recorder := &statusRecorder{ResponseWriter: w}
+
+		next.ServeHTTP(recorder, r)
+
+		status := recorder.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+
+		slog.Info("HTTP request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", status,
+			"duration", time.Since(start),
+			"remote_addr", r.RemoteAddr,
+			"user_agent", r.UserAgent(),
+		)
+	})
 }
 
 // healthHandler reports that the API process is responding
