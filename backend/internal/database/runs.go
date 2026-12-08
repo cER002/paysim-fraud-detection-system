@@ -9,6 +9,7 @@ import (
 
 // RunStatus contains the identifier and current status of a model run.
 type RunStatus struct {
+	ArtifactID      int64    `json:"artifact_id"`
 	RunID           int64    `json:"run_id"`
 	Status          string   `json:"status"`
 	PredictionCount int64    `json:"prediction_count"`
@@ -118,6 +119,7 @@ func GetRunStatus(ctx context.Context, pool *pgxpool.Pool, runID int64) (RunStat
 
 	err := pool.QueryRow(ctx, `
 		SELECT
+			r.artifact_id,
 			r.run_id,
 			r.status,
 			(SELECT count(*) FROM prediction p WHERE p.run_id = r.run_id),
@@ -129,6 +131,7 @@ func GetRunStatus(ctx context.Context, pool *pgxpool.Pool, runID int64) (RunStat
 		FROM model_run AS r
 		WHERE r.run_id = $1
 	`, runID).Scan(
+		&status.ArtifactID,
 		&status.RunID,
 		&status.Status,
 		&status.PredictionCount,
@@ -171,6 +174,7 @@ func ListRunStatuses(
 
 	rows, err := pool.Query(ctx, `
         SELECT
+			r.artifact_id,
             r.run_id,
             r.status,
             (SELECT count(*) FROM prediction p WHERE p.run_id = r.run_id),
@@ -193,6 +197,7 @@ func ListRunStatuses(
 	for rows.Next() {
 		var run RunStatus
 		if err := rows.Scan(
+			&run.ArtifactID,
 			&run.RunID,
 			&run.Status,
 			&run.PredictionCount,

@@ -6,7 +6,7 @@ backend/runtime/
 
 **/__pycache__/
 *.pyc
-models/
+ml/models/
 
 backend/bin
 *.exe
