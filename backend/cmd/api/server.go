@@ -18,9 +18,10 @@ import (
 )
 
 type apiServer struct {
-	pool   *pgxpool.Pool
-	models reg.ModelRegistry
-	wg     *sync.WaitGroup
+	pool       *pgxpool.Pool
+	models     reg.ModelRegistry
+	wg         *sync.WaitGroup
+	runUpdates *runUpdateHub
 }
 
 // newRouter registers the API endpoints and returns their HTTP handler
@@ -32,6 +33,7 @@ func newRouter(api *apiServer) http.Handler {
 	mux.HandleFunc("POST /api/v1/runs", api.createRunHandler)
 	mux.HandleFunc("GET /api/v1/runs/{id}", api.getRunStatusHandler)
 	mux.HandleFunc("GET /api/v1/runs/{id}/predictions", api.listRunPredictionsHandler)
+	mux.HandleFunc("GET /api/v1/runs/{id}/events", api.runEventsHandler)
 	mux.HandleFunc("GET /api/v1/models", api.listModelsHandler)
 	// middleware
 	var handler http.Handler = mux
@@ -78,6 +80,10 @@ func (w *statusRecorder) Write(body []byte) (int, error) {
 	}
 
 	return w.ResponseWriter.Write(body)
+}
+
+func (w *statusRecorder) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // http logger middleware, it logs request metadata and elapsed time after the handler finishes
@@ -190,15 +196,18 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 
 	api.wg.Go(func() {
 		jobCtx := context.Background()
+
 		if err := prediction.BatchRun(jobCtx, api.pool, model, runID, threshold); err != nil {
 			slog.Error("process prediction run", "run_id", runID, "err", err)
 		}
+
+		api.runUpdates.publish(runID)
 	})
 
 	writeJSON(w, http.StatusAccepted, map[string]int64{"run_id": runID})
 }
 
-// lisrRunsHandler returns one page of predcition runs, newest being first
+// listRunsHandler returns one page of predcition runs, newest being first
 func (api *apiServer) listRunsHandler(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	limit := 20

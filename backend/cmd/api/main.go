@@ -106,13 +106,17 @@ func run() (err error) {
 	// waiting groups is for the goroutines that handle batch predictions
 	wg := new(sync.WaitGroup)
 
+	//
+	runUpdates := newRunUpdateHub()
+
 	// construct the server and pass the registry along with the database connection
 	server := &http.Server{
 		Addr: ":" + port,
 		Handler: newRouter(&apiServer{
-			pool:   pool,
-			models: registry,
-			wg:     wg,
+			pool:       pool,
+			models:     registry,
+			wg:         wg,
+			runUpdates: runUpdates,
 		}),
 	}
 
