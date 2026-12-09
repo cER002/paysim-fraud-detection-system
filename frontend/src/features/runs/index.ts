@@ -1,4 +1,4 @@
-export { createRun, getRun, listRuns } from "./api/runs"
+export { createRun, getRun, listRuns, subscribeToRunEvents } from "./api/runs"
 export type {
   CreateRunRequest,
   CreateRunResponse,

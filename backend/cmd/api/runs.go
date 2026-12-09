@@ -17,8 +17,7 @@ import (
 )
 
 // runUpdateHub is an in-memory notification board.
-// When a background worker finishes a run, it rings a "doorbell" here so any
-// open browser connections waiting on that run ID know to re-read the database.
+// When a run changes status, it notifies open browser connections to re-read the database.
 type runUpdateHub struct {
 	// mu is a lock. Go maps crash if two goroutines read/write them at the same time,
 	// so we lock before touching subscribers and unlock right after.
@@ -292,7 +291,14 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 	api.wg.Go(func() {
 		jobCtx := context.Background()
 
-		if err := prediction.BatchRun(jobCtx, api.pool, model, runID, threshold); err != nil {
+		if err := prediction.BatchRun(
+			jobCtx,
+			api.pool,
+			model,
+			runID,
+			threshold,
+			func() { api.runUpdates.publish(runID) },
+		); err != nil {
 			slog.Error("process prediction run", "run_id", runID, "err", err)
 		}
 

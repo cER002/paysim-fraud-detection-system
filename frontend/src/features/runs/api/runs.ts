@@ -8,17 +8,18 @@ import type {
 
 export async function listRuns(
   limit = 20,
-  skip = 0): Promise<ListRunsResponse> {
+  skip = 0,
+  signal?: AbortSignal): Promise<ListRunsResponse> {
   const query = new URLSearchParams({
     limit: String(limit),
     skip: String(skip),
   })
 
-  return requestJson<ListRunsResponse>(`/api/v1/runs?${query}`)
+  return requestJson<ListRunsResponse>(`/api/v1/runs?${query}`, { signal })
 }
 
-export async function getRun(runID: number): Promise<RunStatus> {
-  return requestJson<RunStatus>(`/api/v1/runs/${runID}`)
+export async function getRun(runID: number, signal?: AbortSignal): Promise<RunStatus> {
+  return requestJson<RunStatus>(`/api/v1/runs/${runID}`, { signal })
 }
 
 export async function createRun(
@@ -29,4 +30,8 @@ export async function createRun(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   })
+}
+
+export function subscribeToRunEvents(runID: number): EventSource {
+  return new EventSource(`/api/v1/runs/${runID}/events`)
 }

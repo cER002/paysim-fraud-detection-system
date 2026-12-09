@@ -12,19 +12,22 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// BatchRun predicts and saves prediction for the whole dataset
+// BatchRun predicts and saves predictions for the whole dataset.
+// onStarted runs after the run has been marked as running in the database.
 func BatchRun(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	model *onnx.FraudModel,
 	runID int64,
 	threshold float32,
+	onStarted func(),
 ) (err error) {
 	if err := database.StartRun(ctx, pool, runID); err != nil {
 		return fmt.Errorf("start prediction run: %w", err)
 	}
 
 	slog.Info("started prediction run", "run_id", runID)
+	onStarted()
 
 	runCompleted := false
 	defer func() {
