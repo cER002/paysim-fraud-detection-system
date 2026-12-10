@@ -17,7 +17,10 @@ type Transaction struct {
 }
 
 // NextTransactions reads up to limit transactions after afterID
-func NextTransactions(ctx context.Context, pool *pgxpool.Pool, afterID int64, limit int) ([]Transaction, error) {
+func NextTransactions(ctx context.Context, pool *pgxpool.Pool, datasetID int64, afterID int64, limit int) ([]Transaction, error) {
+	if datasetID <= 0 {
+		return nil, fmt.Errorf("dataset id must be positive")
+	}
 	if limit <= 0 {
 		return nil, fmt.Errorf("transaction limit must be positive")
 	}
@@ -31,10 +34,10 @@ func NextTransactions(ctx context.Context, pool *pgxpool.Pool, afterID int64, li
             t.destination_balance_old::real
         FROM transaction_ AS t
         JOIN transaction_type AS tt ON tt.type_code = t.type_code
-        WHERE t.transaction_id > $1
+        WHERE t.transaction_id > $1 AND t.dataset_id = $2
         ORDER BY t.transaction_id
-        LIMIT $2
-	`, afterID, limit)
+        LIMIT $3
+	`, afterID, datasetID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query transactions: %w", err)
 	}

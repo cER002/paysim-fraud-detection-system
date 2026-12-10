@@ -65,6 +65,17 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) FROM transaction_ t WHERE t.is_fraud;"'
 ```
 
+For an existing database created before dataset support, apply the migration
+once after backing up the database:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/migrations/001_add_datasets.sql
+```
+
+This migration assigns existing transactions and runs to the built-in dataset.
+Do not apply it to a fresh database: `db/init.sql` already creates and seeds
+the dataset schema.
+
 ### 4. Training the models
 
 This step needs PostgreSQL running. Python connects through the published host
@@ -95,17 +106,25 @@ enabled. The API listens on `localhost:8080` and provides:
 
 - `GET /api/v1/ping` for a liveness check
 - `GET /api/v1/models` for loaded model artifacts
+- `GET /api/v1/datasets` to list the built-in and uploaded datasets
+- `POST /api/v1/datasets` to upload a PaySim CSV as multipart field `file`
 - `POST /api/v1/runs` to start a batch prediction run
 - `GET /api/v1/runs` and `GET /api/v1/runs/{id}` for run history and status
 - `GET /api/v1/runs/{id}/predictions` for paginated transaction predictions
 
-The create-run request accepts an `artifact_id` and an optional `threshold`
-between 0 and 1; the default threshold is 0.5. Example:
+CSV uploads are limited to 50 MiB and must use the supported PaySim header and
+include ground-truth fraud labels. The API validates the whole CSV before
+importing its parsed rows into PostgreSQL; it does not retain the raw upload.
+Each successful upload is reusable as a dataset.
+
+The create-run request requires `artifact_id` and `dataset_id`, plus an
+optional `threshold` between 0 and 1; the default threshold is 0.5. Use the
+built-in dataset ID returned by `GET /api/v1/datasets` for sample transactions:
 
 ```bash
 curl -i http://localhost:8080/api/v1/runs \
   -H 'Content-Type: application/json' \
-  --data-raw '{"artifact_id":1,"threshold":0.5}'
+  --data-raw '{"artifact_id":1,"dataset_id":1,"threshold":0.5}'
 ```
 
 ### 6. Run the frontend
@@ -116,9 +135,8 @@ npm install
 npm run dev
 ```
 
-Opens the frontend scaffold at the URL Vite prints (usually
-`http://localhost:5173`). Dashboard pages and API integration are still in
-progress.
+Opens the dashboard at the URL Vite prints (usually
+`http://localhost:5173`).
 
 ### Stop and reset
 

@@ -11,6 +11,7 @@ import (
 type RunStatus struct {
 	ArtifactID      int64    `json:"artifact_id"`
 	RunID           int64    `json:"run_id"`
+	DatasetID       int64    `json:"dataset_id"`
 	Status          string   `json:"status"`
 	PredictionCount int64    `json:"prediction_count"`
 	Threshold       float32  `json:"threshold"`
@@ -25,15 +26,16 @@ func CreateRun(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	artifactID int64,
+	datasetID int64,
 	threshold float32,
 ) (int64, error) {
 	var runID int64
 
 	err := pool.QueryRow(ctx, `
-		INSERT INTO model_run (artifact_id, decision_threshold)
-		VALUES ($1, $2)
+		INSERT INTO model_run (artifact_id, dataset_id, decision_threshold)
+		VALUES ($1, $2, $3)
 		RETURNING run_id
-	`, artifactID, threshold).Scan(&runID)
+	`, artifactID, datasetID, threshold).Scan(&runID)
 	if err != nil {
 		return 0, fmt.Errorf("create prediction run: %w", err)
 	}
@@ -71,7 +73,9 @@ func CompleteRun(ctx context.Context, pool *pgxpool.Pool, runID int64) error {
 				count(*) FILTER (WHERE NOT p.is_flagged AND NOT t.is_fraud) AS tn
 			FROM prediction p
 			JOIN transaction_ t ON t.transaction_id = p.transaction_id
+			JOIN model_run r ON r.run_id = p.run_id
 			WHERE p.run_id = $1
+				AND t.dataset_id = r.dataset_id
 		)
 		UPDATE model_run AS r
 		SET status = 'completed',
@@ -100,7 +104,7 @@ func FailRun(ctx context.Context, pool *pgxpool.Pool, runID int64) error {
 	result, err := pool.Exec(ctx, `
         UPDATE model_run
         SET status = 'failed', completed_at = now()
-        WHERE run_id = $1 AND status = 'running'
+        WHERE run_id = $1 AND status IN ('running', 'queued')
     `, runID)
 	if err != nil {
 		return fmt.Errorf("fail prediction run: %w", err)
@@ -108,6 +112,22 @@ func FailRun(ctx context.Context, pool *pgxpool.Pool, runID int64) error {
 
 	if result.RowsAffected() != 1 {
 		return fmt.Errorf("prediction run %d was not running", runID)
+	}
+
+	return nil
+}
+
+// DeleteRunPredictions removes any partial predictions inserted by a failed run.
+func DeleteRunPredictions(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	runID int64,
+) error {
+	if _, err := pool.Exec(ctx, `
+		DELETE FROM prediction
+		WHERE run_id = $1
+	`, runID); err != nil {
+		return fmt.Errorf("delete run %d predictions: %w", runID, err)
 	}
 
 	return nil
@@ -121,6 +141,7 @@ func GetRunStatus(ctx context.Context, pool *pgxpool.Pool, runID int64) (RunStat
 		SELECT
 			r.artifact_id,
 			r.run_id,
+			r.dataset_id,
 			r.status,
 			(SELECT count(*) FROM prediction p WHERE p.run_id = r.run_id),
 			r.decision_threshold,
@@ -133,6 +154,7 @@ func GetRunStatus(ctx context.Context, pool *pgxpool.Pool, runID int64) (RunStat
 	`, runID).Scan(
 		&status.ArtifactID,
 		&status.RunID,
+		&status.DatasetID,
 		&status.Status,
 		&status.PredictionCount,
 		&status.Threshold,
@@ -176,6 +198,7 @@ func ListRunStatuses(
         SELECT
 			r.artifact_id,
             r.run_id,
+			r.dataset_id,
             r.status,
             (SELECT count(*) FROM prediction p WHERE p.run_id = r.run_id),
 			r.decision_threshold,
@@ -199,6 +222,7 @@ func ListRunStatuses(
 		if err := rows.Scan(
 			&run.ArtifactID,
 			&run.RunID,
+			&run.DatasetID,
 			&run.Status,
 			&run.PredictionCount,
 			&run.Threshold,

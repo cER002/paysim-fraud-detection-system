@@ -14,6 +14,7 @@ import (
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/prediction"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // runUpdateHub is an in-memory notification board.
@@ -243,6 +244,7 @@ func (api *apiServer) getRunStatusHandler(w http.ResponseWriter, r *http.Request
 func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		ArtifactID int64    `json:"artifact_id"`
+		DatasetID  int64    `json:"dataset_id"`
 		Threshold  *float32 `json:"threshold"`
 	}
 
@@ -256,6 +258,13 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 	if request.ArtifactID <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "artifact id must be a positive integer",
+		})
+		return
+	}
+
+	if request.DatasetID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "dataset id must be a positive integer",
 		})
 		return
 	}
@@ -279,8 +288,15 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	runID, err := database.CreateRun(r.Context(), api.pool, request.ArtifactID, threshold)
+	runID, err := database.CreateRun(r.Context(), api.pool, request.ArtifactID, request.DatasetID, threshold)
 	if err != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
+			writeJSON(w, http.StatusNotFound, map[string]string{
+				"error": "dataset not found",
+			})
+			return
+		}
+
 		slog.Error("create prediction run", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "could not create prediction run",
@@ -296,6 +312,7 @@ func (api *apiServer) createRunHandler(w http.ResponseWriter, r *http.Request) {
 			api.pool,
 			model,
 			runID,
+			request.DatasetID,
 			threshold,
 			func() { api.runUpdates.publish(runID) },
 		); err != nil {

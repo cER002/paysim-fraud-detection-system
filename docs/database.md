@@ -7,6 +7,8 @@ erDiagram
     TRANSACTION_TYPE ||--o{ TRANSACTION_ : classifies
     ACCOUNT ||--o{ TRANSACTION_ : originates
     ACCOUNT ||--o{ TRANSACTION_ : receives
+    DATASET ||--o{ TRANSACTION_ : contains
+    DATASET ||--o{ MODEL_RUN : selected_for
     MODEL_ARTIFACT ||--o{ MODEL_RUN : selected_for
     MODEL_RUN ||--o{ PREDICTION : produces
     TRANSACTION_ ||--o{ PREDICTION : has_prediction
@@ -22,6 +24,7 @@ erDiagram
 
     TRANSACTION_ {
         BIGINT transaction_id PK
+        BIGINT dataset_id FK
         INT type_code FK
         TEXT origin_account_id FK
         TEXT destination_account_id FK
@@ -41,6 +44,7 @@ erDiagram
     MODEL_RUN {
         BIGINT run_id PK
         BIGINT artifact_id FK
+        BIGINT dataset_id FK
         REAL decision_threshold
         TEXT status
         TIMESTAMPTZ created_at
@@ -51,6 +55,15 @@ erDiagram
         REAL model_recall
         REAL model_f1
         REAL model_pr_auc
+    }
+
+    DATASET {
+        BIGINT dataset_id PK
+        TEXT dataset_name
+        TEXT source_type
+        TEXT original_filename
+        BIGINT row_count
+        TIMESTAMPTZ created_at
     }
 
     PREDICTION {
@@ -72,6 +85,7 @@ key ensures one prediction per transaction in each run.
 | Column | Type | Notes |
 | --- | --- | --- |
 | transaction_id | BIGSERIAL PK | auto generated |
+| dataset_id | BIGINT FK → dataset | NOT NULL, identifies the source dataset |
 | type_code | INT FK → transaction_type | NOT NULL |
 | origin_account_id | TEXT FK → account | NOT NULL |
 | origin_balance_old | NUMERIC(19, 4) | NOT NULL |
@@ -104,12 +118,28 @@ artifact directories, reads each `metrics.json`, and registers its metadata.
 The ONNX file itself remains in the artifact directory and is loaded when a
 prediction run selects that artifact.
 
+### dataset
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| dataset_id | BIGSERIAL PK | auto generated |
+| dataset_name | TEXT | NOT NULL; uploads use the original filename |
+| source_type | TEXT | NOT NULL; `builtin` or `upload` |
+| original_filename | TEXT | nullable for the built-in dataset; required for uploads |
+| row_count | BIGINT | NOT NULL, non-negative transaction count |
+| created_at | TIMESTAMPTZ | NOT NULL, defaults to insertion time |
+
+The built-in PaySim dataset is seeded by `db/init.sql`. An upload creates a
+reusable dataset and its transactions in one database transaction; invalid
+uploads do not create visible datasets or retain the raw CSV.
+
 ### model_run
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | run_id | BIGSERIAL PK | auto generated; identifies one batch prediction execution |
 | artifact_id | BIGINT FK → model_artifact | NOT NULL, selected trained artifact |
+| dataset_id | BIGINT FK → dataset | NOT NULL, transactions selected for this run |
 | decision_threshold | REAL | NOT NULL, 0-1; scores at or above it are flagged |
 | status | TEXT | NOT NULL; queued, running, completed, or failed |
 | created_at | TIMESTAMPTZ | NOT NULL, defaults to insertion time |
@@ -153,7 +183,19 @@ prediction runs is therefore supported.
 - `transaction_type` 1:N `transaction_`: each transaction has one type; a type may have many transactions.
 - `account` 1:N `transaction_` **twice**: once as origin (the one who starts the transaction), once as destination (the recioient ID of teh transaction)
 - `model_artifact` 1:N `model_run`: a trained artifact can be used by multiple prediction runs.
+- `dataset` 1:N `transaction_`: every transaction belongs to one source dataset.
+- `dataset` 1:N `model_run`: a dataset can be reused by multiple prediction runs.
 - `transaction_` N:M `model_run`, resolved with the junction table `prediction`: a run predicts many transactions, and a transaction can be predicted by many runs.
+
+## PaySim CSV uploads
+
+Uploads require the ordered header
+`step,type,amount,nameOrig,oldbalanceOrg,newbalanceOrig,nameDest,oldbalanceDest,newbalanceDest,isFraud,isFlaggedFraud`.
+The parser validates each row, requires `isFraud` ground truth, accepts only
+the five supported transaction types, positive 32-bit steps, non-negative
+`NUMERIC(19,4)` values (up to 15 integer digits and 4 decimal places), nonempty
+account IDs, and 0/1 fraud flags. Rows are streamed in bounded batches and
+written atomically with the dataset metadata.
 
 ## Normalization
 
@@ -173,6 +215,7 @@ model-run-to-artifact index is created with the model tables.
 - `idx_tx_fraud` on `transaction_(transaction_id) WHERE is_fraud`, partial indexing; only 8,213 rows
 - `idx_pred_tx` on `prediction(transaction_id)`, PK starts with `run_id`, so lookups by transaction need their own index
 - `idx_model_run_artifact` on `model_run(artifact_id)`, for finding executions that used an artifact.
+- `idx_transaction_dataset` and `idx_model_run_dataset` on the dataset foreign keys, for dataset-scoped transaction and run queries.
 
 **Not Indexed:**
 

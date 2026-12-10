@@ -19,6 +19,7 @@ func BatchRun(
 	pool *pgxpool.Pool,
 	model *onnx.FraudModel,
 	runID int64,
+	datasetID int64,
 	threshold float32,
 	onStarted func(),
 ) (err error) {
@@ -38,7 +39,9 @@ func BatchRun(
 		failCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		err = errors.Join(err, database.FailRun(failCtx, pool, runID))
+		err = errors.Join(err,
+			database.DeleteRunPredictions(failCtx, pool, runID),
+			database.FailRun(failCtx, pool, runID))
 	}()
 
 	const pageSize = 1000
@@ -46,7 +49,7 @@ func BatchRun(
 	totalProcessed := 0
 
 	for page := 0; ; page++ {
-		transactions, err := database.NextTransactions(ctx, pool, afterID, pageSize)
+		transactions, err := database.NextTransactions(ctx, pool, datasetID, afterID, pageSize)
 		if err != nil {
 			return fmt.Errorf("read transaction page %d: %w", page+1, err)
 		}
