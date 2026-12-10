@@ -12,9 +12,10 @@ persists each execution in `model_run` with per-transaction predictions.
 ```mermaid
 flowchart LR
     Browser[Analyst browser] -->|HTTP| Vite[React + Vite dev server<br/>host process]
-    Vite -->|REST API, planned| API
+    Vite -->|REST API| API
     Trainer[Python training script<br/>host process] -->|SQL read| PG
     Trainer -->|writes artifacts| Artifacts[(ml/models on host)]
+    Browser -->|multipart PaySim CSV| API
 
     subgraph Compose[Docker Compose]
         subgraph BackendContainer[Backend container]
@@ -33,6 +34,30 @@ flowchart LR
     Artifacts -->|bind mount, read-only| MountedModel
 ```
 
+### Dataset-scoped prediction flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as React dashboard
+    participant API as Go API
+    participant DB as PostgreSQL
+    participant Model as ONNX Runtime
+    User->>UI: Choose built-in dataset or upload CSV
+    UI->>API: GET /api/v1/datasets or POST /api/v1/datasets (multipart file)
+    API->>DB: Validate and atomically store parsed rows + dataset metadata
+    API-->>UI: Dataset ID and metadata
+    User->>UI: Select model, dataset, threshold; press Start
+    UI->>API: POST /api/v1/runs (artifact_id, dataset_id, threshold)
+    loop bounded pages
+        API->>DB: Read next transactions scoped to dataset_id
+        API->>Model: Infer page
+        API->>DB: Save predictions for run_id
+    end
+    API->>DB: Complete run and compute metrics against dataset ground truth
+    UI->>API: Subscribe to run status events
+```
+
 ## Current implementation status
 
 - **PostgreSQL:** Compose starts PostgreSQL. [`../db/init.sql`](../db/init.sql)
@@ -47,17 +72,20 @@ flowchart LR
   batches, and saves predictions and run metrics to PostgreSQL. Prediction
   runs can select an artifact and decision threshold. The server drains HTTP
   handlers and waits for active prediction jobs during graceful shutdown.
-- **Frontend:** React/Vite currently contains the starter scaffold; dashboard
-  pages and API integration remain to be implemented.
+- **Frontend:** React/Vite includes Run Predictions and Run History, shared
+  shell/UI primitives, and run status streaming. Run Details and Models remain
+  placeholders. Dataset TypeScript/API integration and the source selector are
+  still in progress.
 - **Redis:** Redis is not currently enabled in Compose and is not integrated
   into the application.
 
 The Mermaid diagram above is the current architecture reference. The image in
 `diagrams/architecture_diagram.png` is an earlier proposal snapshot and is not
 the source of truth for container boundaries or implementation status.
-The database-to-model-to-database prediction flow is implemented in the Go
-backend. The remaining major integration work is to build the frontend for
-model selection, prediction runs, run history, and prediction results.
+The database-to-model-to-database prediction flow, including reusable
+dataset-scoped runs, is implemented in the Go backend. Remaining work includes
+finishing dataset UI integration, Run Details and Models, API rate limiting,
+and end-to-end verification.
 
 ## Deployment
 

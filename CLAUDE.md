@@ -1,0 +1,164 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+AGENTS.md holds the project goal, the verified ONNX contract, dataset rules and
+how to work with the owner (owner writes application code; give exact patches;
+never stage, commit, merge, or discard without approval).
+
+## Proposal scope
+
+One project, submitted to two courses: CMP307 (database + ML integration) and
+a web project course. The proposal promises:
+
+- Browse transactions in a paginated table, filtered by type and by fraud or
+  flagged status.
+- Batch prediction runs with a trained model; each run stored with its results.
+- Run review: precision/recall/F1 plus per-transaction predictions with
+  confidence.
+- Run detail page comparing predictions with ground truth (right vs. wrong).
+- Minimal horizontal nav across: main page (start run + live status), old runs,
+  model metrics.
+- PostgreSQL loaded from `data/raw/PS_log.csv` through an unlogged staging
+  table; Go REST API; React + Vite + shadcn/ui; scikit-learn → ONNX run in Go
+  via `onnxruntime-go`.
+
+The schema has since evolved beyond the proposal's five tables
+(`model_artifact` split from `model_run`, plus `dataset`); the rationale is in
+`docs/decisions.md`. Keep the documentation able to explain each deviation.
+
+## Commands
+
+Stack (needs `.env` from `.env.example`,
+`backend/runtime/linux-x64/libonnxruntime.so`, and trained models in
+`ml/models/`; full steps in `docs/setup.md`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres   # DB only (first start loads 6.3M rows)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build       # DB + Go API on :8080
+docker compose down -v                                                          # wipe DB; init.sql re-runs next start
+```
+
+Backend (`backend/`):
+
+```bash
+go test ./...                                   # all tests
+go test ./internal/database -run TestName -v    # single test
+ONNXRUNTIME_LIB=... ONNX_MODEL_PATH=... go test ./internal/onnx   # ONNX integration test (skipped otherwise)
+```
+
+Frontend (`frontend/`; Vite proxies `/api` to `localhost:8080`; no test runner):
+
+```bash
+npm run dev
+npm run typecheck && npm run lint   # run after every frontend change
+npm run build
+```
+
+ML (`ml/`; needs Postgres on the host port and `DB_HOST=localhost` in `.env`):
+
+```bash
+uv sync && uv run --env-file=../.env train-models   # writes ml/models/<artifact>/{*.onnx,metrics.json}
+```
+
+## Architecture map
+
+- `db/init.sql` is the fresh schema plus seed; `db/migrations/` is only for
+  existing databases.
+- `backend/cmd/api`: `main.go` handles wiring and ordered shutdown (HTTP, then
+  jobs, model sessions, ONNX Runtime, DB). `server.go` holds routes and the
+  model/dataset handlers; `runs.go` holds run handlers and SSE status events
+  (`GET /api/v1/runs/{id}/events`).
+- `backend/internal/registry` finds artifact folders under `/models` on startup,
+  registers them in `model_artifact` and loads their sessions eagerly.
+- `backend/internal/onnx`: `runtime.go` sets up the runtime once per process;
+  `model.go` manages one session per model.
+- `backend/internal/prediction/runner.go` runs a batch job in a loop: read a
+  chunk of dataset-scoped transactions with keyset pagination
+  (`NextTransactions`), run inference, save predictions, then update the
+  `model_run` status and metrics.
+- `backend/internal/database` contains the SQL for each table plus CSV
+  validation and import (`datasets_csv.go`: validate fully first, then import
+  in one transaction).
+- `frontend/src/features/<name>/{api,types.ts,index.ts}` holds the typed API
+  clients per resource, built on `src/lib/api-client.ts` (`requestJson`).
+  Pages are in `src/pages`, shadcn/base-ui primitives in `src/components`,
+  and `@` maps to `src`.
+- `docs/` holds the assignment documentation (architecture, database, setup,
+  decisions, results, diagrams).
+
+`.github/agents/paysim-reviewer.agent.md` (review checklist) and
+`.github/skills/paysim-backend/SKILL.md` (backend workflow) are written for
+another tool and are not loaded automatically. Read them before backend
+reviews.
+
+## Current status (2026-12-11, branch `feat/frontend-dashboard`)
+
+Done: dataset schema, migration, list/upload API, CSV validation/import,
+`dataset_id` scoping of runs; Run Predictions and Run History pages with live
+status.
+
+**Step plan (Figma-based, steps A1–G):**
+`/home/cer/.claude/plans/cached-waddling-pudding-of-1ee81b77-54a6-4e24-b7c9-41a21a646934.md`.
+Read it before continuing. Figma file key `2I73KewuRfSk6N8H6BQ1jw`; frame
+node IDs are in the plan.
+
+Done from the plan: A1 (`requestJson` surfaces the API's `{"error"}` message),
+A2 (`uploadDataset` returns and is exported), A3 (`RunPredictionsPage` loads
+the built-in dataset ID and sends `dataset_id`; `tsc -b` and lint pass),
+B4 (`SourceState` discriminated union in `features/datasets/types.ts`,
+exported from `features/datasets/index.ts`).
+
+**Next: B5.** Build `features/datasets/components/TransactionSource.tsx`
+(props `{ value: SourceState; onChange }`, sample/upload toggle, hidden file
+input, `AbortController` for the in-flight upload; never starts a run).
+
+Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
+project references (the old `tsc --noEmit` checked nothing).
+
+## Commits
+
+- The owner runs every `git add`/`git commit`. Claude proposes the file list
+  and message only, and never stages or commits.
+- Commit once per finished plan step, after `npm run typecheck && npm run lint`
+  (frontend) or `go test ./...` (backend) passes.
+- Use Conventional Commits, as in the history so far: `type(scope): summary`,
+  imperative and lower case, no period. Types: `feat`, `fix`, `refactor`,
+  `docs`, `chore`. Scopes: `frontend`, `api`, `backend`, `datasets`, `runs`,
+  `docker`.
+- Put docs and status-line updates in a separate `docs:` commit instead of
+  mixing them into code commits.
+
+Work style: one small plan step per chat. Show the code in chat for the owner
+to type, then update the "Done"/"Next" lines above. Never edit application
+code and never propose to: give the code in chat and explain why. Only
+CLAUDE.md status lines and docs the owner asks for may be edited directly.
+
+Remaining, in priority order (proposal features first; the rate limit is a
+web-course instructor requirement, not optional):
+1. Fix the items above; add a dataset selector to Run Predictions with the
+   built-in dataset as default. Upload never starts a run or silently falls
+   back; keep choose/checking/ready/invalid states.
+2. Run Details page: run metrics plus paginated predictions vs. ground truth.
+3. Models page: per-artifact training metrics from `metrics.json`.
+4. Transaction browsing with type and fraud/flagged filters (proposal
+   feature). No API endpoint exists yet; prediction listing is unfiltered.
+5. Process-local rate limit (required by the web-course instructor): 3 req/s
+   per client IP, burst 3, 429 with `Retry-After`.
+6. README (currently empty), setup/API docs (`setup.md` omits the `/events`
+   route), current architecture/data-flow diagram, a rehearsed upload-to-run
+   demo.
+
+## Confirmed decisions
+
+- Reject CSV values beyond `NUMERIC(19,4)` precision/range and a 32-bit
+  `step` rather than let PostgreSQL round them silently.
+- Eager model loading fits the small demo catalog.
+- No backend CORS: production is planned as same-origin; development uses the
+  Vite proxy.
+- Stress-test numbers are not a formal benchmark. Always report the dataset,
+  hardware, batch size, elapsed time, throughput, and resource use.
+- The owner confirmed applying `db/migrations/001_add_datasets.sql` to their
+  existing database.

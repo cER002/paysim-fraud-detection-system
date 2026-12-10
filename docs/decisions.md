@@ -232,3 +232,32 @@ Status: accepted
 - **Context:** CORS is only needed when browser code calls an API on a different origin. The planned production setup uses Nginx to serve the frontend and proxy API requests on the same origin.
 - **Decision:** Do not add backend CORS middleware now. Revisit if frontend development or deployment uses direct cross-origin API requests; if needed, implement it once at the router boundary with a narrow origin and method allowlist.
 - **Consequences:** The production same-origin setup avoids unnecessary CORS configuration. During development, use a Vite proxy if direct browser requests otherwise cross origins.
+
+## 25. Eagerly load registered model artifacts at API startup
+
+Date: 2026-12-11\
+Status: accepted
+
+- **Context:** The dashboard selects among a small set of trained artifacts, and each prediction run needs a reusable ONNX session.
+- **Decision:** Discover and load all registered artifacts during API startup; keep their sessions in the model registry keyed by artifact ID, and close sessions before destroying ONNX Runtime.
+- **Consequences:** Run creation is straightforward and avoids lazy-cache synchronization/lifecycle complexity. Revisit if the catalog or memory footprint grows materially.
+- **Alternatives:** Lazy loading with an eviction/cache policy (deferred because it adds complexity not justified for the current demo).
+
+## 26. Persist uploaded PaySim data as reusable datasets
+
+Date: 2026-12-11\
+Status: accepted
+
+- **Context:** CSV input must be usable by prediction runs and comparable against ground truth, without becoming a separate browser-only dataset.
+- **Decision:** Require the supported PaySim CSV schema including `isFraud`; validate the complete upload, then atomically store parsed transactions and filename/row-count metadata in PostgreSQL. Cap uploads at 50 MiB, parse/write bounded batches, and do not retain the raw file. Runs store `dataset_id`.
+- **Consequences:** A successful upload can be selected by later runs; a failed upload exposes no partial dataset. Existing databases use the numbered migration; fresh databases use `db/init.sql`.
+
+## 27. Use a process-local per-IP API rate limit for the demo
+
+Date: 2026-12-11\
+Status: accepted; implementation pending
+
+- **Context:** Protect the single-instance demo API from accidental request bursts without introducing Redis or distributed infrastructure.
+- **Decision:** Apply a global limit of 3 requests per second per client IP with burst capacity 3; return HTTP 429 and `Retry-After` when exceeded.
+- **Consequences:** Limits reset on process restart and are not shared across replicas. This is demo protection, not a distributed production limit.
+- **Alternatives:** Shared Redis-backed limiting (deferred until multi-instance deployment is needed).

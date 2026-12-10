@@ -133,3 +133,12 @@ Train: 255,747 rows. Test: 62,514 rows (about 214 fraud, worked out from the rec
 **Observation:** balanced_rf has the better F1 and PR-AUC, so it is the main model. Its precision of 0.94 means about 94 of every 100 flagged transactions are real fraud. Its recall of 0.59 means it finds about 6 of every 10 real frauds. ExtraTrees is more careful (precision 0.97) but misses more (recall 0.51).
 
 **Caveats:** the test part holds about 214 fraud rows, so a gap of a few points between the two models is partly noise. The test fraud rate (about 0.36%) is higher than in the full data (0.13%), so precision here is optimistic. Final numbers should come from the full data.
+
+## Pending full-workload verification
+
+No formal full-workload upload/inference benchmark is recorded yet. Before
+reporting one, record the transaction count and CSV size, hardware/container
+limits, configured page size, upload/import duration, prediction duration,
+throughput, and peak memory/database resource use. Repeat runs where practical
+and report raw observations and caveats rather than presenting one run as a
+general performance guarantee.

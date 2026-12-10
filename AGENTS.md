@@ -95,3 +95,27 @@ reason for design choices and errors, and distinguish verified facts from
 assumptions. Do not make a code change when the owner asks only for an
 explanation; when implementing, still provide a clear explanation of what
 changed and why.
+
+The owner prefers to author application code. Unless explicitly asked to edit
+implementation files, provide concise, exact code placements instead. Do not
+repeat broad explanations or make unsolicited refactors. For frontend guidance,
+include imports, complete relevant JSX, and Tailwind classes. Check the
+"Current status" section of `CLAUDE.md` for branch status, remaining work, and
+confirmed decisions before continuing an ongoing feature.
+
+## Dataset integration
+
+- `GET /api/v1/datasets` lists the built-in dataset and reusable uploaded
+  datasets. `POST /api/v1/datasets` accepts multipart field `file`.
+- New runs require both `artifact_id` and `dataset_id`; the built-in dataset is
+  the frontend default. Upload success does not start a run.
+- CSV imports require the supported ordered PaySim header with `isFraud`,
+  reject invalid rows as a whole, have a 50 MiB upload cap, and persist parsed
+  transactions plus metadata in PostgreSQL (not the uploaded raw file).
+- Keep dataset reads/inference chunked, and keep every transaction, prediction,
+  and metric scoped to the run's dataset.
+- Existing databases use the explicit migration in `db/migrations/`; fresh
+  databases use `db/init.sql`. Do not apply the migration after fresh init.
+
+Keep the owner's current uncommitted frontend work intact. Never stage, commit,
+merge, or discard changes without explicit approval.
