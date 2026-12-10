@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
+import { getDatasets } from "@/features/datasets"
 import { getModels, type ModelArtifact } from "@/features/models"
 import { createRun, subscribeToRunEvents, type RunStatus } from "@/features/runs"
 import { useEffect, useState } from "react"
@@ -12,6 +13,7 @@ export default function RunPredictionsPage() {
   const [isLoadingModels, setIsLoadingModels] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [selectedArtifactId, setSelectedArtifactId] = useState("")
+  const [builtinDatasetId, setBuiltinDatasetId] = useState<number | null>(null)
   const [threshold, setThreshold] = useState(0.5)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
@@ -26,20 +28,23 @@ export default function RunPredictionsPage() {
   const canSubmit =
     selectedArtifactId !== "" &&
     selectedModel !== undefined &&
+    builtinDatasetId !== null &&
     thresholdIsValid &&
     !isLoadingModels &&
     !isSubmitting
 
   const submitDisabledReason = isLoadingModels
     ? "Loading available models..."
-    : !selectedModel
-      ? "Choose a model to start a run."
-      : !thresholdIsValid
-        ? "Enter a threshold between 0 and 1."
-        : null
+    : builtinDatasetId === null
+      ? "Sample dataset is unavailable"
+      : !selectedModel
+        ? "Choose a model to start a run."
+        : !thresholdIsValid
+          ? "Enter a threshold between 0 and 1."
+          : null
 
   async function handleStartRun() {
-    if (!canSubmit) return
+    if (!canSubmit || builtinDatasetId === null) return
 
     setIsSubmitting(true)
     setRunError(null)
@@ -47,6 +52,7 @@ export default function RunPredictionsPage() {
     try {
       const { run_id } = await createRun({
         artifact_id: Number(selectedArtifactId),
+        dataset_id: builtinDatasetId,
         threshold,
       })
 
@@ -70,15 +76,21 @@ export default function RunPredictionsPage() {
 
     async function loadModels() {
       try {
-        const loadedModels = await getModels(controller.signal)
+        const [loadedModels, datasets] = await Promise.all([
+          getModels(controller.signal),
+          getDatasets(controller.signal),
+        ])
         setModels(loadedModels)
+        setBuiltinDatasetId(
+          datasets.find((d) => d.source_type === "builtin")?.dataset_id ?? null
+        )
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return
         }
 
         setModelsError(
-          error instanceof Error ? error.message : "Could not load models."
+          error instanceof Error ? error.message : "Could not load models or datasets."
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -108,8 +120,8 @@ export default function RunPredictionsPage() {
       }
     })
 
-      eventSource.onopen = () => setStreamError(null)
-      eventSource.onerror = () => setStreamError("Connection interrupted. Trying to reconnect...")
+    eventSource.onopen = () => setStreamError(null)
+    eventSource.onerror = () => setStreamError("Connection interrupted. Trying to reconnect...")
 
     return () => eventSource.close()
   }, [createdRunId])

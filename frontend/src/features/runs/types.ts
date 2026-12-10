@@ -3,6 +3,7 @@ export type RunState = "queued" | "running" | "completed" | "failed"
 export type RunStatus = {
   artifact_id: number
   run_id: number
+  dataset_id: number
   status: RunState
   prediction_count: number
   threshold: number
@@ -21,6 +22,7 @@ export type ListRunsResponse = {
 
 export type CreateRunRequest = {
   artifact_id: number
+  dataset_id: number
   threshold?: number
 }
 
