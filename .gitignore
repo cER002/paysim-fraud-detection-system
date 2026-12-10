@@ -14,3 +14,4 @@ backend/bin
 *.out
 
 .vscode/
+.mcp.json
