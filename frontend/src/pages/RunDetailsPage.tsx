@@ -1,4 +1,5 @@
 import { getModels, type ModelArtifact } from "@/features/models"
+import { RunPredictionsTable } from "@/features/predictions"
 import { getRun, RunStatusBadge, type RunStatus } from "@/features/runs"
 import { formatMetric } from "@/lib/format"
 import { useEffect, useState } from "react"
@@ -84,59 +85,63 @@ export default function RunDetailsPage() {
           Could not load run #{runID}: {error ?? "No data returned."}
         </p>
       ) : (
-        <section
-          aria-labelledby="page-title"
-          className="space-y-6 rounded-lg border border-border bg-background p-6"
-        >
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 id="page-title" className="text-[32px] leading-10 font-semibold">
-              Run #{run.run_id}
-            </h1>
-            <RunStatusBadge status={run.status} />
-          </div>
+        <>
+          <section
+            aria-labelledby="page-title"
+            className="space-y-6 rounded-lg border border-border bg-background p-6"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 id="page-title" className="text-[32px] leading-10 font-semibold">
+                Run #{run.run_id}
+              </h1>
+              <RunStatusBadge status={run.status} />
+            </div>
 
-          <dl className="grid gap-4 text-sm sm:grid-cols-3">
-            <div className="space-y-1">
-              <dt className="text-xs leading-[18px] text-muted-foreground">Model</dt>
-              <dd className="font-medium">
-                {model
-                  ? `${model.model_type} (${model.feature_set})`
-                  : `Artifact #${run.artifact_id}`}
-              </dd>
-            </div>
-            <div className="space-y-1">
-              <dt className="text-xs leading-[18px] text-muted-foreground">Threshold</dt>
-              <dd className="font-medium tabular-nums">{run.threshold.toFixed(2)}</dd>
-            </div>
-            <div className="space-y-1">
-              <dt className="text-xs leading-[18px] text-muted-foreground">Predictions</dt>
-              <dd className="font-medium tabular-nums">
-                {run.prediction_count.toLocaleString()}
-              </dd>
-            </div>
-          </dl>
-
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-lg leading-[26px] font-semibold">Batch metrics</h2>
-              <p className="text-xs leading-[18px] text-muted-foreground">
-                Computed on this run's dataset, not training metrics · — = not available
-              </p>
-            </div>
-            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {metrics.map((metric) => (
-                <div key={metric.label} className="space-y-1 rounded-lg bg-muted p-4">
-                  <dt className="text-xs leading-[18px] text-muted-foreground">
-                    {metric.label}
-                  </dt>
-                  <dd className="text-2xl font-semibold tabular-nums">
-                    {formatMetric(metric.value)}
-                  </dd>
-                </div>
-              ))}
+            <dl className="grid gap-4 text-sm sm:grid-cols-3">
+              <div className="space-y-1">
+                <dt className="text-xs leading-[18px] text-muted-foreground">Model</dt>
+                <dd className="font-medium">
+                  {model
+                    ? `${model.model_type} (${model.feature_set})`
+                    : `Artifact #${run.artifact_id}`}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-xs leading-[18px] text-muted-foreground">Threshold</dt>
+                <dd className="font-medium tabular-nums">{run.threshold.toFixed(2)}</dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-xs leading-[18px] text-muted-foreground">Predictions</dt>
+                <dd className="font-medium tabular-nums">
+                  {run.prediction_count.toLocaleString()}
+                </dd>
+              </div>
             </dl>
-          </div>
-        </section>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-lg leading-[26px] font-semibold">Batch metrics</h2>
+                <p className="text-xs leading-[18px] text-muted-foreground">
+                  Computed on this run's dataset, not training metrics · — = not available
+                </p>
+              </div>
+              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {metrics.map((metric) => (
+                  <div key={metric.label} className="space-y-1 rounded-lg bg-muted p-4">
+                    <dt className="text-xs leading-[18px] text-muted-foreground">
+                      {metric.label}
+                    </dt>
+                    <dd className="text-2xl font-semibold tabular-nums">
+                      {formatMetric(metric.value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </section>
+
+          <RunPredictionsTable key={run.run_id} runID={run.run_id} />
+        </>
       )}
     </div>
   )
