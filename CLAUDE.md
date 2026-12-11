@@ -109,11 +109,24 @@ Done from the plan: A1 (`requestJson` surfaces the API's `{"error"}` message),
 A2 (`uploadDataset` returns and is exported), A3 (`RunPredictionsPage` loads
 the built-in dataset ID and sends `dataset_id`; `tsc -b` and lint pass),
 B4 (`SourceState` discriminated union in `features/datasets/types.ts`,
-exported from `features/datasets/index.ts`).
+exported from `features/datasets/index.ts`), B5 (controlled
+`TransactionSource` in `features/datasets/components/`, exported from the
+barrel; it uploads itself, reports every state via `onChange`, and aborts the
+in-flight upload on replace, switch to sample, or unmount; files inside the
+feature import siblings directly, never through `index.ts`).
 
-**Next: B5.** Build `features/datasets/components/TransactionSource.tsx`
-(props `{ value: SourceState; onChange }`, sample/upload toggle, hidden file
-input, `AbortController` for the in-flight upload; never starts a run).
+**Next: B6.** Wire `TransactionSource` into `RunPredictionsPage`: hold
+`useState<SourceState>({ kind: "sample" })`, derive `datasetId`
+(`sample` → `builtinDatasetId`, `ready` → `dataset.dataset_id`, else `null`),
+require it in `canSubmit`, add disabled reasons ("Choose a CSV…",
+"Checking CSV…", "Fix the CSV or switch to sample data"), and never fall back
+to sample. Check with a valid CSV (`head -n 1001 data/raw/PS_log.csv`) and an
+invalid one (drop `isFraud`), then run the valid one end to end.
+
+Uncommitted: A1–A4 and B5 (suggested split: `fix(frontend)` for A1–A3,
+`chore(frontend)` for `package.json`/`.gitignore`, `docs:` for
+AGENTS/CLAUDE/docs, `feat(datasets)` for B5). Ask whether `.github/` should be
+committed.
 
 Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
 project references (the old `tsc --noEmit` checked nothing).
