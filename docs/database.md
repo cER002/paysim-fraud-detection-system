@@ -192,9 +192,12 @@ prediction runs is therefore supported.
 Uploads require the ordered header
 `step,type,amount,nameOrig,oldbalanceOrg,newbalanceOrig,nameDest,oldbalanceDest,newbalanceDest,isFraud,isFlaggedFraud`.
 The parser validates each row, requires `isFraud` ground truth, accepts only
-the five supported transaction types, positive 32-bit steps, non-negative
-`NUMERIC(19,4)` values (up to 15 integer digits and 4 decimal places), nonempty
-account IDs, and 0/1 fraud flags. Rows are streamed in bounded batches and
+the five supported transaction types, positive 32-bit steps, finite
+non-negative amounts and balances (plain or E-notation, as PaySim writes large
+balances like `1.916920493E7`), nonempty account IDs, and 0/1 fraud flags.
+Precision is left to PostgreSQL: `NUMERIC(19,4)` rounds values beyond 4
+decimal places, and a value of 10^15 or more fails the insert, which rolls
+back the whole import. Rows are streamed in bounded batches and
 written atomically with the dataset metadata.
 
 ## Normalization

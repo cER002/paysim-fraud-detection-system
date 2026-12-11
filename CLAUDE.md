@@ -113,20 +113,21 @@ exported from `features/datasets/index.ts`), B5 (controlled
 `TransactionSource` in `features/datasets/components/`, exported from the
 barrel; it uploads itself, reports every state via `onChange`, and aborts the
 in-flight upload on replace, switch to sample, or unmount; files inside the
-feature import siblings directly, never through `index.ts`).
+feature import siblings directly, never through `index.ts`), B6
+(`RunPredictionsPage` holds `SourceState`, derives `datasetId` — `sample` →
+built-in, `ready` → uploaded, else `null` — with per-state disabled reasons
+and no fallback to sample). B6 surfaced a backend bug: the CSV digit check
+rejected PaySim's E-notation balances, so the NUMERIC(19,4) check was removed
+(owner-approved one-off code edit; see Confirmed decisions).
 
-**Next: B6.** Wire `TransactionSource` into `RunPredictionsPage`: hold
-`useState<SourceState>({ kind: "sample" })`, derive `datasetId`
-(`sample` → `builtinDatasetId`, `ready` → `dataset.dataset_id`, else `null`),
-require it in `canSubmit`, add disabled reasons ("Choose a CSV…",
-"Checking CSV…", "Fix the CSV or switch to sample data"), and never fall back
-to sample. Check with a valid CSV (`head -n 1001 data/raw/PS_log.csv`) and an
-invalid one (drop `isFraud`), then run the valid one end to end.
+**Next: C7.** Shared helpers: move `formatMetric` from `RunHistoryPage` to
+`src/lib/format.ts`; add `RunStatusBadge` in `features/runs/components/` and
+use it in Run History (see plan step 7).
 
-Uncommitted: A1–A4 and B5 (suggested split: `fix(frontend)` for A1–A3,
-`chore(frontend)` for `package.json`/`.gitignore`, `docs:` for
-AGENTS/CLAUDE/docs, `feat(datasets)` for B5). Ask whether `.github/` should be
-committed.
+Uncommitted (A1–B5 are committed): suggested split `feat(runs)` for
+`RunPredictionsPage.tsx` (B6); `fix(datasets)` for `datasets_csv.go` +
+`dataset_csv_test.go`; `docs:` for `CLAUDE.md` + `docs/database.md`. Ask
+whether `.github/` should be committed.
 
 Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
 project references (the old `tsc --noEmit` checked nothing).
@@ -163,11 +164,18 @@ web-course instructor requirement, not optional):
 6. README (currently empty), setup/API docs (`setup.md` omits the `/events`
    route), current architecture/data-flow diagram, a rehearsed upload-to-run
    demo.
+7. **End of project (owner request, 2026-12-11):** once features are done,
+   give the owner a full course explaining the whole app: backend (Go API,
+   DB layer, ONNX runtime, prediction runner, SSE) and frontend (features,
+   pages, state, API client), end to end. Skip the ML/training side; the owner
+   knows it well. Then review the codebase and propose a refactor if one is
+   warranted (proposal only; the owner decides and types it).
 
 ## Confirmed decisions
 
-- Reject CSV values beyond `NUMERIC(19,4)` precision/range and a 32-bit
-  `step` rather than let PostgreSQL round them silently.
+- CSV import does not check `NUMERIC(19,4)` precision: PostgreSQL rounds
+  beyond 4 decimals (owner's call, 2026-12-11; the old digit check rejected
+  PaySim's E-notation balances). A 32-bit `step` is still enforced.
 - Eager model loading fits the small demo catalog.
 - No backend CORS: production is planned as same-origin; development uses the
   Vite proxy.
