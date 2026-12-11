@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { getModels, type ModelArtifact } from "@/features/models"
 import { listRuns, RunStatusBadge, type ListRunsResponse } from "@/features/runs"
 import { formatMetric } from "@/lib/format"
@@ -89,59 +90,54 @@ export default function RunHistoryPage() {
           </p>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
-                <thead className="bg-muted text-xs leading-[18px] text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-4 py-4 font-medium">Run ID</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Model</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Status</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Threshold</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Count</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Accuracy</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Precision</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Recall</th>
-                    <th scope="col" className="px-4 py-4 font-medium">F1</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <div className="overflow-hidden rounded-lg border border-border">
+              <Table className="min-w-[1080px]">
+                <TableHeader className="bg-muted">
+                  <TableRow>
+                    {["Run ID", "Model", "Status", "Threshold", "Count", "Accuracy", "Precision", "Recall", "F1"].map(
+                      (label) => (
+                        <TableHead key={label} scope="col" className="h-12 px-4 text-xs text-muted-foreground">
+                          {label}
+                        </TableHead>
+                      )
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {runs.map((run) => {
                     const model = modelById.get(run.artifact_id)
 
                     return (
-                      <tr key={run.run_id} className="border-t border-border">
-                        <td className="px-4 py-4">
-                          <Link to={`/runs/${run.run_id}`}
+                      <TableRow key={run.run_id}>
+                        <TableCell className="p-4">
+                          <Link
+                            to={`/runs/${run.run_id}`}
                             className="font-medium text-primary hover:underline"
                           >
                             #{run.run_id}
                           </Link>
-                        </td>
-                        <td className="px-4 py-4">
+                        </TableCell>
+                        <TableCell className="p-4">
                           {model
                             ? `${model.model_type} (${model.feature_set})`
                             : `Artifact #${run.artifact_id}`}
-                        </td>
-                        <td className="px-4 py-4">
-                          <RunStatusBadge
-                            status={run.status}
-                          />
-                        </td>
-                        <td className="px-4 py-4 tabular-nums">
-                          {run.threshold.toFixed(2)}
-                        </td>
-                        <td className="px-4 py-4 tabular-nums">
+                        </TableCell>
+                        <TableCell className="p-4">
+                          <RunStatusBadge status={run.status} />
+                        </TableCell>
+                        <TableCell className="p-4 tabular-nums">{run.threshold.toFixed(2)}</TableCell>
+                        <TableCell className="p-4 tabular-nums">
                           {run.prediction_count.toLocaleString()}
-                        </td>
-                        <td className="px-4 py-4 tabular-nums">{formatMetric(run.accuracy)}</td>
-                        <td className="px-4 py-4 tabular-nums">{formatMetric(run.precision)}</td>
-                        <td className="px-4 py-4 tabular-nums">{formatMetric(run.recall)}</td>
-                        <td className="px-4 py-4 tabular-nums">{formatMetric(run.f1)}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="p-4 tabular-nums">{formatMetric(run.accuracy)}</TableCell>
+                        <TableCell className="p-4 tabular-nums">{formatMetric(run.precision)}</TableCell>
+                        <TableCell className="p-4 tabular-nums">{formatMetric(run.recall)}</TableCell>
+                        <TableCell className="p-4 tabular-nums">{formatMetric(run.f1)}</TableCell>
+                      </TableRow>
                     )
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4">

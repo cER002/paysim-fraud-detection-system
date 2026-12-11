@@ -2,6 +2,8 @@ import { useEffect, useState } from "react"
 import type { ListRunPredictionsResponse } from "../types"
 import { listRunPredictions } from "../api/predictions"
 import { Button } from "@/components/ui/button"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "cn"
 
 const PAGE_SIZE = 10
 
@@ -70,28 +72,33 @@ export function RunPredictionsTable({ runID }: RunPredictionsTableProps) {
                 <p className="rounded-lg border border-border p-6 text-sm text-muted-foreground">No predictions for this run yet.</p>
             ) : (
                 <>
-                    <div className="overflow-x-auto rounded-lg border border-border">
-                        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-                            <thead className="bg-muted text-xs leading-[18px] text-muted-foreground">
-                                <tr>
-                                    <th scope="col" className="px-4 py-4 font medium">Transaction ID</th>
-                                    <th scope="col" className="px-4 py-4 font-medium">Ground truth</th>
-                                    <th scope="col" className="px-4 py-4 font-medium">Model flag</th>
-                                    <th scope="col" className="px-4 py-4 font-medium">Fraud probability</th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
+                    <div className="overflow-hidden rounded-lg border border-border">
+                        <Table className="min-w-[640px]">
+                            <TableHeader className="bg-muted">
+                                <TableRow>
+                                    <TableHead scope="col" className="h-12 px-4 text-xs text-muted-foreground">ID</TableHead>
+                                    <TableHead scope="col" className="h-12 px-4 text-xs text-muted-foreground">Ground truth</TableHead>
+                                    <TableHead scope="col" className="h-12 px-4 text-xs text-muted-foreground">Model flag</TableHead>
+                                    <TableHead scope="col" className="h-12 px-4 text-xs text-muted-foreground">Fraud probability</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
                                 {predictions.map((prediction) => (
-                                    <tr key={prediction.transaction_id} className="border-t border-border">
-                                        <td className="px-4 py-4 tabular-nums">{prediction.transaction_id}</td>
-                                        <td className={`px-4 py-4 ${prediction.is_fraud ? "font-medium text-destructive" : ""}`}>{prediction.is_fraud ? "Fraud" : "Legit"}</td>
-                                        <td className={`px-4 py-4 ${prediction.is_flagged ? "font-medium text-destructive" : ""}`}>{prediction.is_flagged ? "Flagged" : "Not flagged"}</td>
-                                        <td className="px-4 py-4 tabular-nums">{prediction.confidence === null ? "—" : prediction.confidence.toFixed(4)}</td>
-                                    </tr>
+                                    <TableRow key={prediction.transaction_id}>
+                                        <TableCell className="p-4 tabular-nums">{prediction.transaction_id}</TableCell>
+                                        <TableCell className={cn("p-4", prediction.is_fraud && "font-medium text-destructive")}>
+                                            {prediction.is_fraud ? "Fraud" : "Legit"}
+                                        </TableCell>
+                                        <TableCell className={cn("p-4", prediction.is_flagged && "font-medium text-destructive")}>
+                                            {prediction.is_flagged ? "Flagged" : "Not flagged"}
+                                        </TableCell>
+                                        <TableCell className="p-4 tabular-nums">
+                                            {prediction.confidence === null ? "—" : prediction.confidence.toFixed(4)}
+                                        </TableCell>
+                                    </TableRow>
                                 ))}
-                            </tbody>
-                        </table>
+                            </TableBody>
+                        </Table>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4">
