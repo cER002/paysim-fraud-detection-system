@@ -118,16 +118,19 @@ feature import siblings directly, never through `index.ts`), B6
 built-in, `ready` → uploaded, else `null` — with per-state disabled reasons
 and no fallback to sample). B6 surfaced a backend bug: the CSV digit check
 rejected PaySim's E-notation balances, so the NUMERIC(19,4) check was removed
-(owner-approved one-off code edit; see Confirmed decisions).
+(owner-approved one-off code edit; see Confirmed decisions). C7
+(`formatMetric` in `src/lib/format.ts`; `RunStatusBadge` in
+`features/runs/components/`, exported from the barrel: completed = outline +
+check icon, failed = destructive, queued/running = secondary; used in Run
+History). Run History's "Open" column was removed (instructor feedback; the
+Run ID link opens the run).
 
-**Next: C7.** Shared helpers: move `formatMetric` from `RunHistoryPage` to
-`src/lib/format.ts`; add `RunStatusBadge` in `features/runs/components/` and
-use it in Run History (see plan step 7).
+**Next: C8.** Add `signal?: AbortSignal` to `listRunPredictions` in
+`features/predictions/api` (see plan step 8).
 
-Uncommitted (A1–B5 are committed): suggested split `feat(runs)` for
-`RunPredictionsPage.tsx` (B6); `fix(datasets)` for `datasets_csv.go` +
-`dataset_csv_test.go`; `docs:` for `CLAUDE.md` + `docs/database.md`. Ask
-whether `.github/` should be committed.
+Uncommitted (A1–B6 are committed): `refactor(runs)` for C7 and the Open
+column removal; `docs:` for `CLAUDE.md`. Ask whether `.github/` should be
+committed.
 
 Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
 project references (the old `tsc --noEmit` checked nothing).
@@ -183,3 +186,6 @@ web-course instructor requirement, not optional):
   hardware, batch size, elapsed time, throughput, and resource use.
 - The owner confirmed applying `db/migrations/001_add_datasets.sql` to their
   existing database.
+- No separate "Open" link column in run tables: the instructor disliked it in
+  the demo (2026-12-11). The Run ID cell is the link to `/runs/:id`. This also
+  applies to the planned "Recent runs" table (plan step 14).
