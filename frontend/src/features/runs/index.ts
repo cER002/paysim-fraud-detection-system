@@ -6,3 +6,4 @@ export type {
   RunState,
   RunStatus,
 } from "./types"
+export { RunStatusBadge } from "./components/RunStatusBadge"

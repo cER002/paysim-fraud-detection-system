@@ -1,7 +1,7 @@
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { getModels, type ModelArtifact } from "@/features/models"
-import { listRuns, type ListRunsResponse } from "@/features/runs"
+import { listRuns, RunStatusBadge, type ListRunsResponse } from "@/features/runs"
+import { formatMetric } from "@/lib/format"
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
 
@@ -90,7 +90,7 @@ export default function RunHistoryPage() {
         ) : (
           <>
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1200px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
                 <thead className="bg-muted text-xs leading-[18px] text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-4 py-4 font-medium">Run ID</th>
@@ -102,7 +102,6 @@ export default function RunHistoryPage() {
                     <th scope="col" className="px-4 py-4 font-medium">Precision</th>
                     <th scope="col" className="px-4 py-4 font-medium">Recall</th>
                     <th scope="col" className="px-4 py-4 font-medium">F1</th>
-                    <th scope="col" className="px-4 py-4 font-medium">Open</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -124,11 +123,9 @@ export default function RunHistoryPage() {
                             : `Artifact #${run.artifact_id}`}
                         </td>
                         <td className="px-4 py-4">
-                          <Badge
-                            variant={run.status === "failed" ? "destructive" : "secondary"}
-                          >
-                            {run.status}
-                          </Badge>
+                          <RunStatusBadge
+                            status={run.status}
+                          />
                         </td>
                         <td className="px-4 py-4 tabular-nums">
                           {run.threshold.toFixed(2)}
@@ -140,14 +137,6 @@ export default function RunHistoryPage() {
                         <td className="px-4 py-4 tabular-nums">{formatMetric(run.precision)}</td>
                         <td className="px-4 py-4 tabular-nums">{formatMetric(run.recall)}</td>
                         <td className="px-4 py-4 tabular-nums">{formatMetric(run.f1)}</td>
-                        <td className="px-4 py-4 tabular-nums">
-                          <Link
-                            to={`/runs/${run.run_id}`}
-                            className="text-primary hover:underline"
-                          >
-                            Open
-                          </Link>
-                        </td>
                       </tr>
                     )
                   })}
@@ -191,8 +180,4 @@ export default function RunHistoryPage() {
       </aside>
     </div>
   )
-}
-
-function formatMetric(value: number | null): string {
-  return value === null ? "—" : `${(value * 100).toFixed(2)}%`
 }
