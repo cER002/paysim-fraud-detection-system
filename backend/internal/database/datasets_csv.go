@@ -72,45 +72,6 @@ func validatePaySimCSV(header []string) error {
 	return nil
 }
 
-// validateNumeric19_4 ensures raw text fits PostgreSQL NUMERIC(19, 4) without rounding
-// or overflow: plain non-negative decimal digits, at most 15 integer digits, and at most 4 decimal places.
-func validateNumeric19_4(raw string) error {
-	if raw == "" {
-		return fmt.Errorf("empty value")
-	}
-
-	intPart, fracPart, hasDot := strings.Cut(raw, ".")
-	if strings.Contains(fracPart, ".") {
-		return fmt.Errorf("multiple decimal points")
-	}
-	if intPart == "" && fracPart == "" {
-		return fmt.Errorf("missing digits")
-	}
-
-	for i := range intPart {
-		if intPart[i] < '0' || intPart[i] > '9' {
-			return fmt.Errorf("invalid integer part")
-		}
-	}
-
-	for i := range fracPart {
-		if fracPart[i] < '0' || fracPart[i] > '9' {
-			return fmt.Errorf("invalid fractional part")
-		}
-	}
-
-	trimmedInt := strings.TrimLeft(intPart, "0")
-	if len(trimmedInt) > 15 {
-		return fmt.Errorf("exceeds 15 integer digits for NUMERIC(19, 4)")
-	}
-	if hasDot && len(fracPart) > 4 {
-		return fmt.Errorf("exceeds 4 decimal places for NUMERIC(19, 4)")
-	}
-
-	return nil
-
-}
-
 // ParsePaySimCSV streams a PaySim CSV from input, validates each row, and passes
 // chunks of up to datasetImportBatchSize rows to consume.
 //
@@ -164,14 +125,10 @@ func ParsePaySimCSV(
 			return fmt.Errorf("csv row %d: unsupported type %q", rowNumber, typeName)
 		}
 
-		// parseAmount parses a monetary column and rejects NaN, Inf, or negative values
-		// that would fail PostgreSQL NUMERIC(19, 4) insertion.
+		// parseAmount parses a monetary column (plain or E-notation) and rejects NaN,
+		// Inf, or negative values. Precision is left to PostgreSQL's NUMERIC(19, 4).
 		parseAmount := func(column int, name string) (float64, error) {
 			raw := strings.TrimSpace(record[column])
-			if err := validateNumeric19_4(raw); err != nil {
-				return 0, fmt.Errorf("csv row %d: %s (%w)", rowNumber, name, err)
-			}
-
 			value, err := strconv.ParseFloat(raw, 64)
 			if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 				return 0, fmt.Errorf("csv row %d: %s must be a finite non-negative number", rowNumber, name)

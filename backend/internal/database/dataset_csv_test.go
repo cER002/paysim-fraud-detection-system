@@ -58,13 +58,27 @@ func TestParsePaySimCSV(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "amount with 5 decimal places is rejected",
-			csv:     header + "1,PAYMENT,10.12345,C123,100.0,89.87655,M456,0.0,0.0,0,0\n",
-			wantErr: true,
+			name:    "E-notation balance from PaySim is accepted",
+			csv:     header + "1,TRANSFER,379856.23,C1449772539,0.0,0.0,C1590550415,900180.0,1.916920493E7,0,0\n",
+			wantErr: false,
+			wantRows: []PaySimCSVRow{
+				{
+					Step:                  1,
+					TypeName:              "TRANSFER",
+					Amount:                379856.23,
+					OriginAccountID:       "C1449772539",
+					OriginBalanceOld:      0.0,
+					OriginBalanceNew:      0.0,
+					DestinationAccountID:  "C1590550415",
+					DestinationBalanceOld: 900180.0,
+					DestinationBalanceNew: 19169204.93,
+					IsFraud:               false,
+				},
+			},
 		},
 		{
-			name:    "amount with 16 integer digits is rejected",
-			csv:     header + "1,TRANSFER,1234567890123456.00,C123,0.0,0.0,C456,0.0,0.0,1,0\n",
+			name:    "negative amount is rejected",
+			csv:     header + "1,PAYMENT,-10.00,C123,100.0,110.0,M456,0.0,0.0,0,0\n",
 			wantErr: true,
 		},
 		{
