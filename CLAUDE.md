@@ -123,14 +123,25 @@ rejected PaySim's E-notation balances, so the NUMERIC(19,4) check was removed
 `features/runs/components/`, exported from the barrel: completed = outline +
 check icon, failed = destructive, queued/running = secondary; used in Run
 History). Run History's "Open" column was removed (instructor feedback; the
-Run ID link opens the run).
+Run ID link opens the run). C8 (`listRunPredictions` takes an optional
+trailing `signal?: AbortSignal`, same pattern as `listRuns`). C9
+(`RunDetailsPage` header card: `parseRunID` accepts only `/^[1-9]\d*$/`
+safe integers; `getRun` + `getModels` via `Promise.all` with abort; back
+link, title, status badge, model/threshold/count, four batch metrics
+captioned "not training metrics"). C10 (`RunPredictionsTable` in
+`features/predictions/components/`, exported from the barrel; own
+`skip`/loading/error state, `PAGE_SIZE = 20`, "Try again" via a
+`reloadCount` effect dependency; rendered below the header card with
+`key={run.run_id}`; shows "of N" total).
 
-**Next: C8.** Add `signal?: AbortSignal` to `listRunPredictions` in
-`features/predictions/api` (see plan step 8).
+**Next: C11 (optional)** live update via `subscribeToRunEvents` for
+queued/running runs (plan step 11), or skip to D12 (Models page). Pending
+shadcn refactor: the Run Details header card and run/prediction tables should
+move to shadcn `Card`/`Table` (see Confirmed decisions).
 
-Uncommitted (A1–B6 are committed): `refactor(runs)` for C7 and the Open
-column removal; `docs:` for `CLAUDE.md`. Ask whether `.github/` should be
-committed.
+Uncommitted (A1–C9 are committed): `feat(frontend)` for C10; `docs:` for
+`CLAUDE.md`. `.github/` stays untracked and out of commits (owner's call,
+2026-12-11).
 
 Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
 project references (the old `tsc --noEmit` checked nothing).
@@ -189,3 +200,7 @@ web-course instructor requirement, not optional):
 - No separate "Open" link column in run tables: the instructor disliked it in
   the demo (2026-12-11). The Run ID cell is the link to `/runs/:id`. This also
   applies to the planned "Recent runs" table (plan step 14).
+- Prefer shadcn/ui components over hand-rolled markup (owner, 2026-12-11).
+  When a step needs one that is not in `src/components/ui/`, name it and ask
+  the owner to install it (`npx shadcn@latest add <name>`); never install it
+  yourself. Existing hand-rolled cards/tables get refactored later.
