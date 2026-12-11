@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
-import { getDatasets } from "@/features/datasets"
+import { getDatasets, TransactionSource, type SourceState } from "@/features/datasets"
 import { getModels, type ModelArtifact } from "@/features/models"
 import { createRun, subscribeToRunEvents, type RunStatus } from "@/features/runs"
 import { useEffect, useState } from "react"
@@ -14,6 +14,7 @@ export default function RunPredictionsPage() {
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [selectedArtifactId, setSelectedArtifactId] = useState("")
   const [builtinDatasetId, setBuiltinDatasetId] = useState<number | null>(null)
+  const [source, setSource] = useState<SourceState>({ kind: "sample" })
   const [threshold, setThreshold] = useState(0.5)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
@@ -25,26 +26,44 @@ export default function RunPredictionsPage() {
   const selectedModel = models.find(
     (model) => String(model.artifact_id) === selectedArtifactId
   )
+
+  const datasetId =
+    source.kind === "sample"
+      ? builtinDatasetId
+      : source.kind === "ready"
+        ? source.dataset.dataset_id
+        : null
+
+  const sourceDisabledReason =
+    source.kind === "choose"
+      ? "Choose a CSV to upload, or switch to sample data."
+      : source.kind === "checking"
+        ? "Checking CSV..."
+        : source.kind === "invalid"
+          ? "Fix the CSV or switch to sample data."
+          : datasetId === null
+            ? "Sample dataset is unavailable"
+            : null
+
   const canSubmit =
     selectedArtifactId !== "" &&
     selectedModel !== undefined &&
-    builtinDatasetId !== null &&
+    datasetId !== null &&
     thresholdIsValid &&
     !isLoadingModels &&
     !isSubmitting
 
   const submitDisabledReason = isLoadingModels
     ? "Loading available models..."
-    : builtinDatasetId === null
-      ? "Sample dataset is unavailable"
-      : !selectedModel
-        ? "Choose a model to start a run."
-        : !thresholdIsValid
-          ? "Enter a threshold between 0 and 1."
-          : null
+    : sourceDisabledReason
+    ?? (!selectedModel
+      ? "Choose a model to start a run."
+      : !thresholdIsValid
+        ? "Enter a threshold between 0 and 1."
+        : null)
 
   async function handleStartRun() {
-    if (!canSubmit || builtinDatasetId === null) return
+    if (!canSubmit || datasetId === null) return
 
     setIsSubmitting(true)
     setRunError(null)
@@ -52,7 +71,7 @@ export default function RunPredictionsPage() {
     try {
       const { run_id } = await createRun({
         artifact_id: Number(selectedArtifactId),
-        dataset_id: builtinDatasetId,
+        dataset_id: datasetId,
         threshold,
       })
 
@@ -194,6 +213,10 @@ export default function RunPredictionsPage() {
             }
           </div>
 
+          <div className="mt-6">
+            <TransactionSource value={source} onChange={setSource} />
+          </div>
+          
           <div className="mt-6 space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="threshold">Decision threshold</Label>
@@ -258,7 +281,7 @@ export default function RunPredictionsPage() {
           )}
 
           <p className="mt-4 text-xs leading-[18px] text-muted-foreground">
-            Runs a batch using the selected artifact and threshold.
+            Runs a batch using the selected model, transactions and threshold.
           </p>
 
           {runError && (
