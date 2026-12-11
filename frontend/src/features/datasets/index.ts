@@ -4,3 +4,4 @@ export type {
   ListDatasetResponse,
   SourceState
 } from "./types"
+export { TransactionSource } from "./components/TransactionSource"
