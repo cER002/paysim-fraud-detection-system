@@ -134,13 +134,25 @@ captioned "not training metrics"). C10 (`RunPredictionsTable` in
 `reloadCount` effect dependency; rendered below the header card with
 `key={run.run_id}`; shows "of N" total).
 
-**Next: C11 (optional)** live update via `subscribeToRunEvents` for
-queued/running runs (plan step 11), or skip to D12 (Models page). Pending
-shadcn refactor: the Run Details header card and run/prediction tables should
-move to shadcn `Card`/`Table` (see Confirmed decisions).
+Done after C10: shadcn refactor (`card`/`table` installed; Run Details header
+is a `Card` with `role="region"`; Run History and `RunPredictionsTable` use
+`Table` inside a `rounded-lg border overflow-hidden` wrapper, cells `p-4`,
+heads `h-12 px-4 text-xs text-muted-foreground`; conditional classes via
+`cn`). D12 (`ModelsPage`: training-vs-run callout, `Table` from
+`getModels()` with no pagination since the catalog is small, loading/empty/
+error states with "Try again" via `reloadCount`, footer count, `Card` linking
+to `/`. `formatDate` added to `src/lib/format.ts` (`en-GB` "18 May 2026",
+`—` on invalid). The first column shows `Artifact #id` + `model_type`
+because the API has no artifact name (Figma shows `rf_paysim_v3`); it is not
+a link, since there is no artifact page).
 
-Uncommitted (A1–C9 are committed): `feat(frontend)` for C10; `docs:` for
-`CLAUDE.md`. `.github/` stays untracked and out of commits (owner's call,
+**Next: transaction browsing** (Remaining item 4: new Go endpoint with type
+and fraud/flagged filters, then a page). Do C11 (live Run Details via
+`subscribeToRunEvents`) just before E13, which first links to in-progress
+runs. Then E13–14, F (rate limit), G (docs).
+
+Everything through D12 is committed. Uncommitted: `docs:` for
+this `CLAUDE.md` update. `.github/` stays untracked and out of commits (owner's call,
 2026-12-11).
 
 Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
