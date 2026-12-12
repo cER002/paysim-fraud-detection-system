@@ -3,7 +3,7 @@ import type { ListRunPredictionsResponse } from "../types"
 import { listRunPredictions } from "../api/predictions"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 10
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 const navigationLinks = [
   { to: "/", label: "Run predictions" },
   { to: "/runs", label: "Run history" },
+  { to: "/transactions", label: "Transactions"},
   { to: "/models", label: "Models" },
 ]
 
