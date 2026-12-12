@@ -26,7 +26,7 @@ export default function ModelsPage() {
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") return
 
-        setError(error instanceof Error ? error.name : "Could not load models")
+        setError(error instanceof Error ? error.message : "Could not load models")
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false)
