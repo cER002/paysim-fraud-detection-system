@@ -228,5 +228,5 @@ model-run-to-artifact index is created with the model tables.
 
 ## Ommited / Derived
 
-- `is_flagged_fraud`: Not stored despite being in the CSV. It is derived with `amount` > 200,000 and can be computed easily.
+- `isFlaggedFraud`: Not stored; uploads validate it as 0/1 and drop it. "Flagged" in this app means the model's verdict, `prediction.is_flagged`, for a chosen run (decision #28).
 - `kind`: Not stored. Account kind (C = Customer, M = Merchant) can be derived from `account_id` prefix.

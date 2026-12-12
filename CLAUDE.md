@@ -199,6 +199,11 @@ web-course instructor requirement, not optional):
 
 ## Confirmed decisions
 
+- "Flagged" means the model's `prediction.is_flagged` for a chosen run;
+  PaySim's `isFlaggedFraud` is ignored (2026-12-12, decision #28).
+- Stress testing (2026-12-12): after features and the rate limit, take a
+  baseline, tune indexes from `EXPLAIN ANALYZE`, then refactor and re-measure
+  with the same setup.
 - CSV import does not check `NUMERIC(19,4)` precision: PostgreSQL rounds
   beyond 4 decimals (owner's call, 2026-12-11; the old digit check rejected
   PaySim's E-notation balances). A 32-bit `step` is still enforced.

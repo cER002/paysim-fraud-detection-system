@@ -12,7 +12,7 @@ Status: accepted
 ## 2. No separate table for models
 
 Date: 2026-11-13\
-Status: accepted
+Status: superseded by [decision #21](#21-separate-model-artifacts-from-prediction-runs)
 
 - **Context:** ER draft had a MODEL with composite PK (model_id, model_type), which seemed a little too redundant.
 - **Decision:** Store `model_type` in `MODEL_RUN` table as a TEXT column.
@@ -129,7 +129,7 @@ Status: accepted
 ## 14. Keep the main results as columns, put the rest in JSON
 
 Date: 2026-11-25\
-Status: accepted
+Status: superseded by [decision #21](#21-separate-model-artifacts-from-prediction-runs)
 
 - **Context:** Each model run has many details: settings, sample size, seed, scores. One column per detail would make `model_run` very wide.
 - **Decision:** Keep the important results as columns (precision, recall, F1, PR-AUC, threshold, file path). Put the other settings in the `model_parameters` JSON column.
@@ -149,7 +149,7 @@ Status: accepted
 ## 16. One folder per training run, with metrics.json next to the model
 
 Date: 2026-11-25\
-Status: accepted
+Status: superseded by [decision #21](#21-separate-model-artifacts-from-prediction-runs)
 
 - **Context:** The Go backend needs the model file and its scores. The run's database id doesn't exist until Go inserts the row.
 - **Decision:** Python writes `models/<date>_<model>_<features>/` with `model.onnx` and `metrics.json`. The JSON keys match the `model_run` columns, so Go can insert them directly.
@@ -179,7 +179,7 @@ Status: accepted
 ## 19. Python only reads the database, Go writes the results
 
 Date: 2026-11-27\
-Status: superseded by decision 21
+Status: superseded by [decision #21](#21-separate-model-artifacts-from-prediction-runs)
 
 - **Context:** The project needs model results saved in the database. Training happens in Python, and predictions happen in the Go backend.
 - **Decision:** Python reads training data and writes `model.onnx` and `metrics.json` to a folder. Go reads those files and persists prediction results.
@@ -199,7 +199,7 @@ Status: accepted
 ## 21. Separate model artifacts from prediction runs
 
 Date: 2026-11-30\
-Status: accepted; supersedes decisions #2, #14, #16, and #19 where they combine artifact metadata with prediction executions
+Status: accepted
 
 - **Context:** A trained model artifact exists independently of any prediction execution. The same artifact may be used for multiple runs, including runs with different decision thresholds.
 - **Decision:** Store each trained artifact and its `metrics.json` metadata once in `model_artifact`. Store each batch prediction execution in `model_run`, referencing its artifact. Store each transaction result in `prediction`, keyed by `(run_id, transaction_id)`.
@@ -261,3 +261,13 @@ Status: accepted; implementation pending
 - **Decision:** Apply a global limit of 3 requests per second per client IP with burst capacity 3; return HTTP 429 and `Retry-After` when exceeded.
 - **Consequences:** Limits reset on process restart and are not shared across replicas. This is demo protection, not a distributed production limit.
 - **Alternatives:** Shared Redis-backed limiting (deferred until multi-instance deployment is needed).
+
+## 28. "Flagged" means the model's verdict, not PaySim's `isFlaggedFraud`
+
+Date: 2026-12-12\
+Status: accepted
+
+- **Context:** Transaction browsing filters by fraud or flagged status. PaySim's dataset description says `isFlaggedFraud` marks attempts to transfer more than 200,000, but in our copy of the CSV only 16 rows are flagged while 409,110 transfers exceed that amount, so the column cannot be reproduced from the description.
+- **Decision:** Ignore `isFlaggedFraud` (validated on upload, not stored). The flagged filter uses `prediction.is_flagged` for a selected run.
+- **Consequences:** No schema change or backfill. The flagged filter needs a run selection, and its result depends on that run's model and threshold.
+- **Alternatives:** Storing the column (migration and import change for 16 rows); deriving it from `amount` (contradicts the data).
