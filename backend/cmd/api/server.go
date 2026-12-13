@@ -40,6 +40,7 @@ func newRouter(api *apiServer) http.Handler {
 	mux.HandleFunc("POST /api/v1/datasets", api.uploadDatasetHandler)
 	// middleware
 	var handler http.Handler = mux
+	handler = rateLimit(handler)
 	handler = requestLogger(handler)
 
 	return handler

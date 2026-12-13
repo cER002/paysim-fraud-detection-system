@@ -5,6 +5,7 @@ go 1.27.1
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/yalue/onnxruntime_go v1.38.0
+	golang.org/x/time v0.16.0
 )
 
 require (
