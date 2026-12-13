@@ -79,9 +79,9 @@ Date: 2026-11-19\
 Status: accepted
 
 - **Context:** Each training run produces binary `.onnx` files, and retraining can change them. The backend needs a selected artifact at runtime, but changing binaries are difficult to review as source diffs.
-- **Decision:** Keep `ml/models/` ignored during active development and share it with the backend through a read-only bind mount (`ml/models:/models:ro`). Revisit and commit selected finalized model artifacts for the project hand-in.
-- **Consequences:** Until selected artifacts are committed, a fresh clone must train the model or receive the files separately. Document their provenance and metadata because the binary content is not human-readable in a code diff.
-- **Alternatives:** Commit every training run (rejected: adds changing binaries to history). Commit only selected final artifacts (planned once finalized). An ML container in Compose (rejected: another image to maintain).
+- **Decision:** Keep `ml/models/` ignored during active development and share it with the backend through a read-only bind mount (`ml/models:/models:ro`). Models are not committed for the hand-in either.
+- **Consequences:** A fresh clone must train the models or receive the files separately. Document their provenance and metadata because the binary content is not human-readable in a code diff.
+- **Alternatives:** Commit every training run (rejected: adds changing binaries to history). Commit only selected final artifacts (dropped: training reproduces them). An ML container in Compose (rejected: another image to maintain).
 
 ## 10. Sample with BERNOULLI and a fixed seed
 
@@ -173,7 +173,7 @@ Status: accepted
 
 - **Context:** The Go wrapper is built for ONNX Runtime 1.31.0, and the Python package in the ML folder is 1.32.0. A mismatch can fail in confusing ways.
 - **Decision:** Provide `libonnxruntime.so` at `backend/runtime/linux-x64/` and copy it into the image. Its path is given by the `ONNXRUNTIME_LIB` environment variable.
-- **Consequences:** The runtime library is currently ignored while being validated and may be committed once its version is finalized. Until then, a fresh clone must provide the compatible native library before building the backend image. Once present, the Docker build does not download it.
+- **Consequences:** The library is not committed; a fresh clone must [download it](https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz) before building the backend image. The Docker build does not download it.
 - **Alternatives:** Downloading it during the Docker build (rejected: depends on GitHub being available). Using the Python package's copy (rejected: ties the backend to the ML folder).
 
 ## 19. Python only reads the database, Go writes the results
@@ -250,7 +250,7 @@ Status: accepted
 
 - **Context:** CSV input must be usable by prediction runs and comparable against ground truth, without becoming a separate browser-only dataset.
 - **Decision:** Require the supported PaySim CSV schema including `isFraud`; validate the complete upload, then atomically store parsed transactions and filename/row-count metadata in PostgreSQL. Cap uploads at 50 MiB, parse/write bounded batches, and do not retain the raw file. Runs store `dataset_id`.
-- **Consequences:** A successful upload can be selected by later runs; a failed upload exposes no partial dataset. Existing databases use the numbered migration; fresh databases use `db/init.sql`.
+- **Consequences:** A successful upload can be selected by later runs; a failed upload exposes no partial dataset.
 
 ## 27. Use a process-local per-IP API rate limit for the demo
 

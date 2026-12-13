@@ -27,7 +27,11 @@ erDiagram
         BIGINT dataset_id FK
         INT type_code FK
         TEXT origin_account_id FK
+        NUMERIC origin_balance_old
+        NUMERIC origin_balance_new
         TEXT destination_account_id FK
+        NUMERIC destination_balance_old
+        NUMERIC destination_balance_new
         NUMERIC amount
         INT step
         BOOLEAN is_fraud
@@ -37,7 +41,13 @@ erDiagram
         BIGINT artifact_id PK
         TEXT artifact_path UK
         TEXT model_type
+        JSONB model_parameters
         TEXT feature_set
+        REAL model_accuracy
+        REAL model_precision
+        REAL model_recall
+        REAL model_f1
+        REAL model_pr_auc
         TIMESTAMPTZ trained_at
     }
 
@@ -115,8 +125,8 @@ key ensures one prediction per transaction in each run.
 
 One row represents one trained model artifact/version. The backend discovers
 artifact directories, reads each `metrics.json`, and registers its metadata.
-The ONNX file itself remains in the artifact directory and is loaded when a
-prediction run selects that artifact.
+The ONNX file itself remains in the artifact directory; the backend loads
+every registered model at startup.
 
 ### dataset
 
@@ -149,7 +159,7 @@ uploads do not create visible datasets or retain the raw CSV.
 | model_precision | REAL | nullable batch-run precision for the fraud class |
 | model_recall | REAL | nullable batch-run recall for the fraud class |
 | model_f1 | REAL | nullable batch-run F1 for the fraud class |
-| model_pr_auc | REAL | nullable batch-run average precision |
+| model_pr_auc | REAL | not computed for runs, always NULL |
 
 Training metrics belong to `model_artifact`; metrics computed from a prediction
 batch belong to `model_run`. Reusing one artifact for multiple thresholds or
@@ -181,7 +191,7 @@ prediction runs is therefore supported.
 ## Relationships
 
 - `transaction_type` 1:N `transaction_`: each transaction has one type; a type may have many transactions.
-- `account` 1:N `transaction_` **twice**: once as origin (the one who starts the transaction), once as destination (the recioient ID of teh transaction)
+- `account` 1:N `transaction_` **twice**: once as origin (the one who starts the transaction), once as destination (the one who receives it)
 - `model_artifact` 1:N `model_run`: a trained artifact can be used by multiple prediction runs.
 - `dataset` 1:N `transaction_`: every transaction belongs to one source dataset.
 - `dataset` 1:N `model_run`: a dataset can be reused by multiple prediction runs.
@@ -226,7 +236,7 @@ model-run-to-artifact index is created with the model tables.
 - `destination_account_id`: no query needs it yet.
 - `model_artifact`: expected to remain small; it has its primary-key and unique `artifact_path` indexes.
 
-## Ommited / Derived
+## Omitted / Derived
 
 - `isFlaggedFraud`: Not stored; uploads validate it as 0/1 and drop it. "Flagged" in this app means the model's verdict, `prediction.is_flagged`, for a chosen run (decision #28).
 - `kind`: Not stored. Account kind (C = Customer, M = Merchant) can be derived from `account_id` prefix.

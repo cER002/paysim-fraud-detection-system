@@ -63,7 +63,7 @@ Output:
 Time: 120.667 ms
 ```
 
-**Observation:** Without indexes, Postgres scanned all 6.3M rows in parallel (~120ms) with `idx_tx_origin` the same kind of lookup were usually under ~0.1ms, roughly 1,000x times faster and ~84,000 buffers vs 4.
+**Observation:** Without indexes, Postgres scanned all 6.3M rows in parallel (~120ms) with `idx_tx_origin` the same kind of lookup was usually under ~0.1ms, roughly 1,000x faster and ~84,000 buffers vs 4.
 
 ## Table Size
 
@@ -96,7 +96,7 @@ SELECT indexrelname, pg_size_pretty(pg_relation_size(indexrelid)) FROM pg_stat_u
 Time: 3.774 ms
 ```
 
-**Observation:** `idx_tx_origin` takes 191MB, about 29% of the 657MB table, so each index trades disk space of read speed, A partial index on fraud rows `idx_tx_fraud` takes only 200kB because jsut 0.13% of the rows qualify.
+**Observation:** `idx_tx_origin` takes 191MB, about 29% of the 657MB table, so each index trades disk space for read speed. A partial index on fraud rows `idx_tx_fraud` takes only 200kB because just 0.13% of the rows qualify.
 
 ## Sampling and split (2% sample, seed 123)
 
@@ -134,11 +134,6 @@ Train: 255,747 rows. Test: 62,514 rows (about 214 fraud, worked out from the rec
 
 **Caveats:** the test part holds about 214 fraud rows, so a gap of a few points between the two models is partly noise. The test fraud rate (about 0.36%) is higher than in the full data (0.13%), so precision here is optimistic. Final numbers should come from the full data.
 
-## Pending full-workload verification
+## Not yet measured
 
-No formal full-workload upload/inference benchmark is recorded yet. Before
-reporting one, record the transaction count and CSV size, hardware/container
-limits, configured page size, upload/import duration, prediction duration,
-throughput, and peak memory/database resource use. Repeat runs where practical
-and report raw observations and caveats rather than presenting one run as a
-general performance guarantee.
+Upload, import and full-dataset prediction times have not been benchmarked.

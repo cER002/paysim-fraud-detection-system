@@ -33,7 +33,7 @@ predictions and run metrics are written back.
 
 You need Docker with Compose, Node.js 24, [`uv`](https://docs.astral.sh/uv/),
 the [PaySim CSV](https://www.kaggle.com/datasets/ealaxi/paysim1) saved as
-`data/raw/PS_log.csv`, and the ONNX Runtime 1.31.0 library at
+`data/raw/PS_log.csv`, and the [ONNX Runtime 1.31.0 library](https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz) at
 `backend/runtime/linux-x64/libonnxruntime.so`.
 
 ```bash
@@ -73,7 +73,7 @@ place first; see [Production](docs/setup.md#production).
 | `backend/` | Go API, database queries, ONNX inference, batch runner |
 | `frontend/` | React dashboard |
 | `ml/` | Training and ONNX export |
-| `db/` | Schema, seed and migrations |
+| `db/` | Schema and seed |
 | `docs/` | Assignment documentation |
 
 ## Documentation

@@ -31,17 +31,12 @@ training from the host, also set `DB_HOST=localhost` and `DB_PORT=5432` so the
 Python training script can connect through the port published by the
 development Compose file. Do not commit `.env`.
 
-The ONNX Runtime library and generated model files are currently Git-ignored
-while they may still change. The plan is to include the selected runtime and
-model artifacts in the repository once they are finalized; they are not being
-committed yet. Until then, a fresh clone must be supplied with the Linux x86-64
-CPU shared library compatible with ONNX Runtime 1.31.0 at the path listed
-above. Generate model artifacts in `ml/models/` by following step 4.
+The ONNX Runtime library and trained models are not in Git.
 
-To supply the library, download `onnxruntime-linux-x64-1.31.0.tgz` from the
-[ONNX Runtime releases](https://github.com/microsoft/onnxruntime/releases) and
-copy `lib/libonnxruntime.so.1.31.0` to
-`backend/runtime/linux-x64/libonnxruntime.so`.
+- **Runtime:** download [onnxruntime-linux-x64-1.31.0.tgz](https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz)
+  and copy `lib/libonnxruntime.so.1.31.0` to
+  `backend/runtime/linux-x64/libonnxruntime.so`.
+- **Models:** generate them in step 4.
 
 ### 2. Start PostgreSQL (development)
 
@@ -70,17 +65,6 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 ```bash
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) FROM transaction_ t WHERE t.is_fraud;"'
 ```
-
-For an existing database created before dataset support, apply the migration
-once after backing up the database:
-
-```bash
-docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/migrations/001_add_datasets.sql
-```
-
-This migration assigns existing transactions and runs to the built-in dataset.
-Do not apply it to a fresh database: `db/init.sql` already creates and seeds
-the dataset schema.
 
 ### 4. Training the models
 
@@ -189,8 +173,7 @@ List routes for transactions, runs and predictions take `skip` (default 0) and
 ### Upload a dataset
 
 ```bash
-curl http://localhost:8080/api/v1/datasets \
-  -F file=@data/raw/PS_log_head_100k.csv
+curl http://localhost:8080/api/v1/datasets -F file=@data/raw/PS_log_head_100k.csv
 ```
 
 The header must be exactly, in this order:
