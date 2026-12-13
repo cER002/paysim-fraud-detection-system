@@ -163,7 +163,14 @@ Done: flagged filter on Run Details (2026-12-13).
 `runPredictionsWhere`); `RunPredictionsTable` has an All / Flagged /
 Not flagged `ToggleGroup` that resets to page 1 (Figma node 81:179).
 
-**Next, in order:** README and setup docs (G); C11 (live Run Details);
+Done: README, setup docs with API reference, and architecture status (G).
+
+Done: production setup (2026-12-13, decision #29). `frontend/Dockerfile` and
+`nginx.conf` serve the build and proxy `/api`; `docker-compose.prod.yml` adds
+`frontend` on `HTTP_PORT` (8080); `clientIP` in `rate_limit.go` prefers
+`X-Real-IP`.
+
+**Next, in order:** C11 (live Run Details);
 E14 (recent runs table). Small fix pending: the Transactions nav link should be
 second in the list (Figma order). Branch in use: `feat/frontend-dashboard`; `main` does not have the Transactions page yet.
 
@@ -193,14 +200,12 @@ code and never propose to: give the code in chat and explain why. Only
 CLAUDE.md status lines and docs the owner asks for may be edited directly.
 
 Remaining, in priority order:
-1. README (currently empty), setup/API docs (`setup.md` omits the `/events`
-   route), check the architecture/data-flow diagram is current.
-2. Live Run Details (C11), then the recent runs table (E14). Put the
+1. Live Run Details (C11), then the recent runs table (E14). Put the
    Transactions nav link second.
-3. Stress test: baseline, index tuning, refactor, re-measure (see Confirmed
+2. Stress test: baseline, index tuning, refactor, re-measure (see Confirmed
    decisions).
-4. A rehearsed upload-to-run demo.
-5. **End of project (owner request, 2026-12-11):** once features are done,
+3. A rehearsed upload-to-run demo.
+4. **End of project (owner request, 2026-12-11):** once features are done,
    give the owner a full course explaining the whole app: backend (Go API,
    DB layer, ONNX runtime, prediction runner, SSE) and frontend (features,
    pages, state, API client), end to end. Skip the ML/training side; the owner

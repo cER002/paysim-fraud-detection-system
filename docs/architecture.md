@@ -12,10 +12,9 @@ persists each execution in `model_run` with per-transaction predictions.
 ```mermaid
 flowchart LR
     Browser[Analyst browser] -->|HTTP| Vite[React + Vite dev server<br/>host process]
-    Vite -->|REST API| API
+    Vite -->|proxies /api: REST,<br/>CSV upload, SSE| API
     Trainer[Python training script<br/>host process] -->|SQL read| PG
     Trainer -->|writes artifacts| Artifacts[(ml/models on host)]
-    Browser -->|multipart PaySim CSV| API
 
     subgraph Compose[Docker Compose]
         subgraph BackendContainer[Backend container]
@@ -34,6 +33,19 @@ flowchart LR
     Artifacts -->|bind mount, read-only| MountedModel
 ```
 
+The diagram above shows development. In production, an Nginx container takes the
+place of the Vite dev server and is the only service that publishes a port:
+
+```mermaid
+flowchart LR
+    Browser[Analyst browser] -->|HTTP :8080| Nginx
+
+    subgraph Compose[Docker Compose]
+        Nginx[Nginx container<br/>built React files] -->|proxies /api| API[Go API container]
+        API -->|SQL read/write| PG[(PostgreSQL container)]
+    end
+```
+
 ### Dataset-scoped prediction flow
 
 ```mermaid
@@ -49,13 +61,15 @@ sequenceDiagram
     API-->>UI: Dataset ID and metadata
     User->>UI: Select model, dataset, threshold; press Start
     UI->>API: POST /api/v1/runs (artifact_id, dataset_id, threshold)
+    API-->>UI: 202 Accepted + run_id
+    UI->>API: GET /api/v1/runs/{id}/events (status stream)
     loop bounded pages
         API->>DB: Read next transactions scoped to dataset_id
         API->>Model: Infer page
         API->>DB: Save predictions for run_id
     end
     API->>DB: Complete run and compute metrics against dataset ground truth
-    UI->>API: Subscribe to run status events
+    API-->>UI: run-status events until completed or failed
 ```
 
 ## Current implementation status
@@ -72,10 +86,10 @@ sequenceDiagram
   batches, and saves predictions and run metrics to PostgreSQL. Prediction
   runs can select an artifact and decision threshold. The server drains HTTP
   handlers and waits for active prediction jobs during graceful shutdown.
-- **Frontend:** React/Vite includes Run Predictions and Run History, shared
-  shell/UI primitives, and run status streaming. Run Details and Models remain
-  placeholders. Dataset TypeScript/API integration and the source selector are
-  still in progress.
+- **Frontend:** React/Vite has the Run Predictions, Run History, Run Details,
+  Transactions and Models pages. Run Predictions and Run History follow run
+  status live; Run Details does not update by itself yet.
+- **Rate limit:** The API keeps an in-memory token bucket per client IP.
 - **Redis:** Redis is not currently enabled in Compose and is not integrated
   into the application.
 
@@ -83,18 +97,22 @@ The Mermaid diagram above is the current architecture reference. The image in
 `diagrams/architecture_diagram.png` is an earlier proposal snapshot and is not
 the source of truth for container boundaries or implementation status.
 The database-to-model-to-database prediction flow, including reusable
-dataset-scoped runs, is implemented in the Go backend. Remaining work includes
-finishing dataset UI integration, Run Details and Models, API rate limiting,
-and end-to-end verification.
+dataset-scoped runs, is implemented end to end. Remaining work includes live
+updates on Run Details, a recent-runs table and stress testing.
 
 ## Deployment
 
-Docker Compose is an orchestrator, not a container. It creates separate
-containers for PostgreSQL and the Go backend, connected through a bridge
-network. The backend container contains the Go executable and native ONNX
-Runtime library; the trained ONNX model directory is mounted into it read-only.
-In development, the Python training script and Vite server run as host
-processes, not Compose containers; PostgreSQL publishes its port for host-side
-development tools. The production frontend and Nginx reverse-proxy
-configuration remain to be added. Backend CORS is intentionally deferred; a
-same-origin production setup through Nginx should not require it.
+Docker Compose is an orchestrator, not a container. It creates the containers
+and connects them through a bridge network. The backend container contains the
+Go executable and native ONNX Runtime library; the trained ONNX model directory
+is mounted into it read-only.
+
+- **Development** (`docker-compose.dev.yml`): PostgreSQL and the backend run in
+  containers and publish their ports. The training script and Vite server run
+  as host processes.
+- **Production** (`docker-compose.prod.yml`): an Nginx container serves the
+  built dashboard and proxies `/api` to the backend. Only Nginx publishes a
+  port.
+
+Because the browser talks to one origin in both setups, the backend needs no
+CORS configuration. TLS is not configured.

@@ -259,7 +259,7 @@ Status: accepted; implemented 2026-12-13
 
 - **Context:** Protect the single-instance demo API from accidental request bursts without introducing Redis or distributed infrastructure.
 - **Decision:** Apply a global limit of 3 requests per second per client IP with burst capacity 3; return HTTP 429 and `Retry-After` when exceeded. The limiter is a token bucket per IP (`golang.org/x/time/rate`), and idle buckets are removed. The frontend's `requestJson` retries a 429 up to three times after the `Retry-After` delay.
-- **Consequences:** Limits reset on process restart and are not shared across replicas. This is demo protection, not a distributed production limit. The IP is the connection's remote address (`X-Forwarded-For` is ignored), so clients behind the Vite proxy or Docker's gateway share one bucket. `EventSource` connections do not go through `requestJson` and are not retried by it.
+- **Consequences:** Limits reset on process restart and are not shared across replicas. This is demo protection, not a distributed production limit. The IP is the `X-Real-IP` header when present (set by Nginx, see #29), otherwise the connection's remote address; `X-Forwarded-For` is ignored. Clients behind the Vite proxy or Docker's gateway still share one bucket. `EventSource` connections do not go through `requestJson` and are not retried by it.
 - **Alternatives:** Shared Redis-backed limiting (deferred until multi-instance deployment is needed).
 
 ## 28. "Flagged" means the model's verdict, not PaySim's `isFlaggedFraud`
@@ -271,3 +271,13 @@ Status: accepted
 - **Decision:** Ignore `isFlaggedFraud` (validated on upload, not stored). The flagged filter uses `prediction.is_flagged` for a selected run.
 - **Consequences:** No schema change or backfill. The flagged filter needs a run selection, and its result depends on that run's model and threshold.
 - **Alternatives:** Storing the column (migration and import change for 16 rows); deriving it from `amount` (contradicts the data).
+
+## 29. Serve production through Nginx on one origin
+
+Date: 2026-12-13\
+Status: accepted
+
+- **Context:** The Vite dev server is not meant for serving a built application, and the API and database need not be reachable from outside.
+- **Decision:** Build the dashboard in a Node.js stage and serve it from an unprivileged Nginx image that proxies `/api` to the backend. Only Nginx publishes a port (8080 by default). Nginx sets `X-Real-IP`, which the rate limiter uses as the client address.
+- **Consequences:** No CORS is needed. The header can be trusted only while nothing but Nginx can reach the API; the development file publishes the API port, where it can be forged. TLS and authentication are not configured.
+- **Alternatives:** Serving the static files from the Go API (one container fewer, but mixes static serving into the API).
