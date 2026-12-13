@@ -255,11 +255,11 @@ Status: accepted
 ## 27. Use a process-local per-IP API rate limit for the demo
 
 Date: 2026-12-11\
-Status: accepted; implementation pending
+Status: accepted; implemented 2026-12-13
 
 - **Context:** Protect the single-instance demo API from accidental request bursts without introducing Redis or distributed infrastructure.
-- **Decision:** Apply a global limit of 3 requests per second per client IP with burst capacity 3; return HTTP 429 and `Retry-After` when exceeded.
-- **Consequences:** Limits reset on process restart and are not shared across replicas. This is demo protection, not a distributed production limit.
+- **Decision:** Apply a global limit of 3 requests per second per client IP with burst capacity 3; return HTTP 429 and `Retry-After` when exceeded. The limiter is a token bucket per IP (`golang.org/x/time/rate`), and idle buckets are removed. The frontend's `requestJson` retries a 429 up to three times after the `Retry-After` delay.
+- **Consequences:** Limits reset on process restart and are not shared across replicas. This is demo protection, not a distributed production limit. The IP is the connection's remote address (`X-Forwarded-For` is ignored), so clients behind the Vite proxy or Docker's gateway share one bucket. `EventSource` connections do not go through `requestJson` and are not retried by it.
 - **Alternatives:** Shared Redis-backed limiting (deferred until multi-instance deployment is needed).
 
 ## 28. "Flagged" means the model's verdict, not PaySim's `isFlaggedFraud`

@@ -146,14 +146,30 @@ to `/`. `formatDate` added to `src/lib/format.ts` (`en-GB` "18 May 2026",
 because the API has no artifact name (Figma shows `rf_paysim_v3`); it is not
 a link, since there is no artifact page).
 
-**Next: transaction browsing** (Remaining item 4: new Go endpoint with type
-and fraud/flagged filters, then a page). Do C11 (live Run Details via
-`subscribeToRunEvents`) just before E13, which first links to in-progress
-runs. Then E13–14, F (rate limit), G (docs).
+Done after D12: transaction browsing
+(`GET /api/v1/datasets/{id}/transactions?type_name=&is_fraud=&skip=&limit=`,
+`database.ListTransactions`, `features/transactions`, `TransactionsPage`
+following Figma frames 72:148 desktop, 72:152 mobile, 72:156 states) and the
+latest-run link to `/runs/:id` (E13).
 
-Everything through D12 is committed. Uncommitted: `docs:` for
-this `CLAUDE.md` update. `.github/` stays untracked and out of commits (owner's call,
-2026-12-11).
+Done: rate limit (F). `backend/cmd/api/rate_limit.go` keeps a
+`golang.org/x/time/rate` token bucket per `RemoteAddr` IP (3 req/s, burst 3,
+429 with `Retry-After: 1`), inside `requestLogger`. `requestJson` retries a 429
+up to 3 times; `EventSource` does not go through it. Behind the Vite proxy and
+rootless Docker every client shares one bucket (`172.19.0.1`).
+
+Done: flagged filter on Run Details (2026-12-13).
+`GET /api/v1/runs/{id}/predictions?is_flagged=` (count and page queries share
+`runPredictionsWhere`); `RunPredictionsTable` has an All / Flagged /
+Not flagged `ToggleGroup` that resets to page 1 (Figma node 81:179).
+
+**Next, in order:** README and setup docs (G); C11 (live Run Details);
+E14 (recent runs table). Small fix pending: the Transactions nav link should be
+second in the list (Figma order). Branch in use: `feat/frontend-dashboard`; `main` does not have the Transactions page yet.
+
+Open as of 2026-12-13: `ml/models` holds only the 11-25 pair; the
+`2026-12-12_*` model folders lost in an accidental delete are no longer in
+`~/.local/share/Trash/files`. The repository has no git remote.
 
 Note: `npm run typecheck` is now `tsc -b --noEmit`, so it checks the
 project references (the old `tsc --noEmit` checked nothing).
@@ -176,21 +192,15 @@ to type, then update the "Done"/"Next" lines above. Never edit application
 code and never propose to: give the code in chat and explain why. Only
 CLAUDE.md status lines and docs the owner asks for may be edited directly.
 
-Remaining, in priority order (proposal features first; the rate limit is a
-web-course instructor requirement, not optional):
-1. Fix the items above; add a dataset selector to Run Predictions with the
-   built-in dataset as default. Upload never starts a run or silently falls
-   back; keep choose/checking/ready/invalid states.
-2. Run Details page: run metrics plus paginated predictions vs. ground truth.
-3. Models page: per-artifact training metrics from `metrics.json`.
-4. Transaction browsing with type and fraud/flagged filters (proposal
-   feature). No API endpoint exists yet; prediction listing is unfiltered.
-5. Process-local rate limit (required by the web-course instructor): 3 req/s
-   per client IP, burst 3, 429 with `Retry-After`.
-6. README (currently empty), setup/API docs (`setup.md` omits the `/events`
-   route), current architecture/data-flow diagram, a rehearsed upload-to-run
-   demo.
-7. **End of project (owner request, 2026-12-11):** once features are done,
+Remaining, in priority order:
+1. README (currently empty), setup/API docs (`setup.md` omits the `/events`
+   route), check the architecture/data-flow diagram is current.
+2. Live Run Details (C11), then the recent runs table (E14). Put the
+   Transactions nav link second.
+3. Stress test: baseline, index tuning, refactor, re-measure (see Confirmed
+   decisions).
+4. A rehearsed upload-to-run demo.
+5. **End of project (owner request, 2026-12-11):** once features are done,
    give the owner a full course explaining the whole app: backend (Go API,
    DB layer, ONNX runtime, prediction runner, SSE) and frontend (features,
    pages, state, API client), end to end. Skip the ML/training side; the owner
