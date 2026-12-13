@@ -150,8 +150,8 @@ WHERE source_type = 'builtin';
 CREATE INDEX idx_tx_fraud ON transaction_(transaction_id) WHERE is_fraud;
 CREATE INDEX idx_tx_origin ON transaction_(origin_account_id);
 CREATE INDEX idx_pred_tx ON prediction(transaction_id);
-CREATE INDEX idx_tx_dataset ON transaction_(dataset_id);
-CREATE INDEX idx_run_dataset ON model_run(dataset_id);
+CREATE INDEX idx_transaction_dataset ON transaction_(dataset_id);
+CREATE INDEX idx_model_run_dataset ON model_run(dataset_id);
 
 ANALYZE transaction_;
 
