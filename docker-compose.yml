@@ -15,7 +15,7 @@ services:
       - paysim-network
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "localhost", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
-      start_period: 120s
+      start_period: 10m
       interval: 10s
       retries: 3
 
