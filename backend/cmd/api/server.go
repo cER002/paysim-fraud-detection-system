@@ -109,7 +109,7 @@ func requestLogger(next http.Handler) http.Handler {
 			"path", r.URL.Path,
 			"status", status,
 			"duration", time.Since(start),
-			"remote_addr", r.RemoteAddr,
+			"remote_addr", clientIP(r),
 			"user_agent", r.UserAgent(),
 		)
 	})
