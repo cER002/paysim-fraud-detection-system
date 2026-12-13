@@ -11,7 +11,7 @@ const PAGE_SIZE = 10
 const FLAG_OPTIONS: { value: FlagFilter; label: string }[] = [
     { value: "all", label: "All" },
     { value: "true", label: "Flagged" },
-    { value: "false", label: "Not Flagged" },
+    { value: "false", label: "Not flagged" },
 ]
 
 type RunPredictionsTableProps = {

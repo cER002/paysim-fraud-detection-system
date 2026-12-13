@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { getModels, type ModelArtifact } from "@/features/models"
 import { RunPredictionsTable } from "@/features/predictions"
-import { getRun, RunStatusBadge, type RunStatus } from "@/features/runs"
+import { getRun, RunStatusBadge, subscribeToRunEvents, type RunStatus } from "@/features/runs"
 import { formatMetric } from "@/lib/format"
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router"
@@ -19,6 +19,10 @@ export default function RunDetailsPage() {
   const [models, setModels] = useState<ModelArtifact[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [streamError, setStreamError] = useState<string | null>(null)
+
+  const isFinished = run?.status === "completed" || run?.status === "failed"
+  const runToWatch = run && run.run_id === runID && !isFinished ? run.run_id : null
 
   useEffect(() => {
     if (runID === null) return
@@ -52,6 +56,28 @@ export default function RunDetailsPage() {
 
     return () => controller.abort()
   }, [runID])
+
+  useEffect(() => {
+    if (runToWatch === null) return
+
+    const eventSource = subscribeToRunEvents(runToWatch)
+
+    eventSource.addEventListener("run-status", (e) => {
+      if (!(e instanceof MessageEvent)) return
+
+      const status = JSON.parse(e.data) as RunStatus
+      setRun(status)
+
+      if (status.status === "completed" || status.status === "failed") {
+        eventSource.close()
+      }
+    })
+
+    eventSource.onopen = () => setStreamError(null)
+    eventSource.onerror = () => setStreamError("Connection interrupted. Trying to reconnect...")
+
+    return () => eventSource.close()
+  }, [runToWatch])
 
   const model = run ? models.find((m) => m.artifact_id === run.artifact_id) : undefined
 
@@ -142,7 +168,11 @@ export default function RunDetailsPage() {
             </CardContent>
           </Card>
 
-          <RunPredictionsTable key={run.run_id} runID={run.run_id} />
+          {streamError && (
+            <p className="text-sm text-destructive" role="status">{streamError}</p>
+          )}
+
+          <RunPredictionsTable key={`${run.run_id}-${isFinished}`} runID={run.run_id} />
         </>
       )}
     </div>
