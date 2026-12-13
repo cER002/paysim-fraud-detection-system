@@ -1,8 +1,9 @@
 import { requestJson } from "@/lib/api-client";
-import type { ListRunPredictionsResponse } from "../types";
+import type { FlagFilter, ListRunPredictionsResponse } from "../types";
 
 export async function listRunPredictions(
   runId: number,
+  flagged: FlagFilter,
   limit = 20,
   skip = 0,
   signal?: AbortSignal): Promise<ListRunPredictionsResponse> {
@@ -10,6 +11,8 @@ export async function listRunPredictions(
     limit: String(limit),
     skip: String(skip),
   })
+
+  if (flagged !== "all") query.set("is_flagged", flagged)
 
   return requestJson<ListRunPredictionsResponse>(`/api/v1/runs/${runId}/predictions?${query}`, { signal })
 }

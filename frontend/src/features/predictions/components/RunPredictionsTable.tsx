@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react"
-import type { ListRunPredictionsResponse } from "../types"
+import type { FlagFilter, ListRunPredictionsResponse } from "../types"
 import { listRunPredictions } from "../api/predictions"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const PAGE_SIZE = 10
+
+const FLAG_OPTIONS: { value: FlagFilter; label: string }[] = [
+    { value: "all", label: "All" },
+    { value: "true", label: "Flagged" },
+    { value: "false", label: "Not Flagged" },
+]
 
 type RunPredictionsTableProps = {
     runID: number
@@ -17,12 +24,20 @@ export function RunPredictionsTable({ runID }: RunPredictionsTableProps) {
     const [reloadCount, setRealoadCount] = useState(0)
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const [flagged, setFlagged] = useState<FlagFilter>("all")
 
     const predictions = response?.predictions ?? []
     const totalPredictions = response?.total_predictions ?? 0
     const firstRow = totalPredictions === 0 ? 0 : skip + 1
     const lastRow = skip + predictions.length
     const canGoNext = skip + PAGE_SIZE < totalPredictions
+
+    function handleFlagChange(next: string[]) {
+        if (next.length === 0) return
+
+        setFlagged(next[0] as FlagFilter)
+        setSkip(0)
+    }
 
     useEffect(() => {
         const controller = new AbortController()
@@ -32,7 +47,7 @@ export function RunPredictionsTable({ runID }: RunPredictionsTableProps) {
             setError(null)
 
             try {
-                const loaded = await listRunPredictions(runID, PAGE_SIZE, skip, controller.signal)
+                const loaded = await listRunPredictions(runID, flagged, PAGE_SIZE, skip, controller.signal)
                 setResponse(loaded)
             } catch (error: unknown) {
                 if (error instanceof DOMException && error.name === "AbortError") return
@@ -48,15 +63,37 @@ export function RunPredictionsTable({ runID }: RunPredictionsTableProps) {
         void loadPage()
 
         return () => controller.abort()
-    }, [runID, skip, reloadCount])
+    }, [runID, flagged, skip, reloadCount])
 
     return (
         <section aria-labelledby="predictions-title" className="space-y-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="predictions-title" className="text-lg leading-[26px] font-semibold">Predictions vs. ground truth</h2>
-                <p className="text-xs leading-[18px] text-muted-foreground">
-                    Fraud probability is the model's class-1 score · — = not available
-                </p>
+            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
+                <div className="space-y-2">
+                    <h2 id="predictions-title" className="text-lg leading-[26px] font-semibold">Transaction predictions</h2>
+                    <p className="text-sm leading-[22px] text-muted-foreground">
+                        Ground truth is the known label. Model flag uses this run's threshold. Probability is the model's estimate of fraud.
+                    </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <span id="flag-filter-label" className="text-sm font-medium text-muted-foreground">Model flag</span>
+                    <ToggleGroup
+                        aria-labelledby="flag-filter-label"
+                        variant="outline"
+                        size="lg"
+                        value={[flagged]}
+                        onValueChange={handleFlagChange}
+                    >
+                        {FLAG_OPTIONS.map((option) => (
+                            <ToggleGroupItem
+                                key={option.value}
+                                value={option.value}
+                                className="px-4 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary aria-pressed:hover:text-primary-foreground"
+                            >
+                                {option.label}
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
+                </div>
             </div>
 
             {isLoading ? (

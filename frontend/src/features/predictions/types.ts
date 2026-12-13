@@ -11,3 +11,4 @@ export type ListRunPredictionsResponse = {
   predictions: TransactionPrediction[]
 }
 
+export type FlagFilter = "all" | "true" | "false"
