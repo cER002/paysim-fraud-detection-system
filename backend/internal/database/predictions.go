@@ -90,11 +90,17 @@ func SavePredictions(
 	return nil
 }
 
+const runPredictionsWhere = `
+	WHERE p.run_id = $1
+		AND ($2::boolean IS NULL OR p.is_flagged = $2)
+`
+
 // ListRunPredictions retrieves a page of predictions for one run and returns their total count
 func ListRunPredictions(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	runID int64,
+	flagged *bool,
 	skip int,
 	limit int,
 ) ([]TransactionPrediction, int64, error) {
@@ -111,9 +117,8 @@ func ListRunPredictions(
 	var total int64
 	err := pool.QueryRow(ctx, `
 		SELECT count(*)
-		FROM prediction
-		WHERE run_id = $1
-	`, runID).Scan(&total)
+		FROM prediction AS p`+runPredictionsWhere,
+		runID, flagged).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count predictions for run %d: %w", runID, err)
 	}
@@ -125,12 +130,11 @@ func ListRunPredictions(
 			p.is_flagged,
 			p.model_confidence
 		FROM prediction AS p
-		JOIN transaction_ AS t ON t.transaction_id = p.transaction_id
-		WHERE p.run_id = $1
+		JOIN transaction_ AS t ON t.transaction_id = p.transaction_id`+runPredictionsWhere+`
 		ORDER BY t.transaction_id
-		LIMIT $2
-		OFFSET $3
-	`, runID, limit, skip)
+		LIMIT $3
+		OFFSET $4
+	`, runID, flagged, limit, skip)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list predictions for run %d: %w", runID, err)
 	}

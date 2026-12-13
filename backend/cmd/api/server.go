@@ -176,6 +176,18 @@ func (api *apiServer) listRunPredictionsHandler(w http.ResponseWriter, r *http.R
 		skip = parsedSkip
 	}
 
+	var flagged *bool
+	if value := query.Get("is_flagged"); value != "" {
+		parsedFlag, err := strconv.ParseBool(value)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "invalid model flag filter",
+			})
+			return
+		}
+		flagged = &parsedFlag
+	}
+
 	_, err = database.GetRunStatus(r.Context(), api.pool, runID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]string{
@@ -191,7 +203,7 @@ func (api *apiServer) listRunPredictionsHandler(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	predictions, total_predictions, err := database.ListRunPredictions(r.Context(), api.pool, runID, skip, limit)
+	predictions, total_predictions, err := database.ListRunPredictions(r.Context(), api.pool, runID, flagged, skip, limit)
 	if err != nil {
 		slog.Error("list predictions", "run_id", runID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
