@@ -170,8 +170,12 @@ Done: production setup (2026-12-13, decision #29). `frontend/Dockerfile` and
 `frontend` on `HTTP_PORT` (8080); `clientIP` in `rate_limit.go` prefers
 `X-Real-IP`.
 
-**Next, in order:** C11 (live Run Details);
-E14 (recent runs table). Small fix pending: the Transactions nav link should be
+Done: C11 live Run Details (2026-12-13). `RunDetailsPage` opens SSE only while
+`runToWatch` (loaded, matches the URL, not finished) is set; the predictions
+table's `key` includes `isFinished`, so it reloads once on finish. The backend
+publishes only at start and end, so the count does not climb mid-run.
+
+**Next, in order:** E14 (recent runs table). Small fix pending: the Transactions nav link should be
 second in the list (Figma order). Branch in use: `feat/frontend-dashboard`; `main` does not have the Transactions page yet.
 
 Open as of 2026-12-13: `ml/models` holds only the 11-25 pair; the
@@ -200,8 +204,7 @@ code and never propose to: give the code in chat and explain why. Only
 CLAUDE.md status lines and docs the owner asks for may be edited directly.
 
 Remaining, in priority order:
-1. Live Run Details (C11), then the recent runs table (E14). Put the
-   Transactions nav link second.
+1. The recent runs table (E14). Put the Transactions nav link second.
 2. Stress test: baseline, index tuning, refactor, re-measure (see Confirmed
    decisions).
 3. A rehearsed upload-to-run demo.
