@@ -134,6 +134,76 @@ Train: 255,747 rows. Test: 62,514 rows (about 214 fraud, worked out from the rec
 
 **Caveats:** the test part holds about 214 fraud rows, so a gap of a few points between the two models is partly noise. The test fraud rate (about 0.36%) is higher than in the full data (0.13%), so precision here is optimistic. Final numbers should come from the full data.
 
-## Not yet measured
+## Stress test baseline (2026-12-13)
 
-Upload, import and full-dataset prediction times have not been benchmarked.
+Measured on a freshly initialized database, before any tuning. Same laptop as above.
+
+- Docker: rootless, production Compose files, `max_wal_size=4GB`, otherwise Postgres defaults
+- Built-in dataset: 6,362,620 rows, 8,213 fraud
+- Runs: balanced_rf, threshold 0.5, batch size 1,000, one run at a time
+- Single measurements, not averaged. CPU and memory use were not recorded.
+
+### Load, import and prediction
+
+| Operation | Rows | Time | Rows per second |
+| --- | --- | --- | --- |
+| Initial load with indexes (until container healthy) | 6,362,620 | 423 s | ~15,000 |
+| CSV upload request, 7 MB | 100,000 | 6.9 s | ~14,400 |
+| CSV upload request, 37 MB | 499,999 | 37.2 s | ~13,400 |
+| Prediction run, uploaded dataset | 100,000 | 10.1 s | ~9,900 |
+| Prediction run, uploaded dataset | 499,999 | 182.8 s | ~2,700 |
+| Prediction run, built-in dataset | 6,362,620 | 159.3 s | ~40,000 |
+
+After the three runs the database was 2,720 MB, of which `prediction` (with indexes) was 815 MB.
+
+### Read queries
+
+Built-in dataset, `EXPLAIN (ANALYZE, BUFFERS)` after one warm-up execution, measured before the uploads.
+
+| Query | Time | Plan |
+| --- | --- | --- |
+| Transactions page, first 20 rows | 0.06 ms | primary key index scan |
+| Transactions page, `OFFSET 6000000` | 3,232 ms | primary key index scan, reads 6,000,020 rows |
+| Count all transactions | 393 ms | parallel sequential scan |
+| Count `TRANSFER` transactions | 247 ms | parallel sequential scan |
+| Count fraud transactions | 4.4 ms | partial index `idx_tx_fraud` |
+| Runner page of 1,000, from the start | 0.80 ms | primary key index scan |
+| Runner page of 1,000, after ID 6,000,000 | 0.82 ms | primary key index scan |
+
+**Observation:** keyset pagination (`transaction_id > $1`) costs the same at any depth, while `OFFSET` reads and discards every earlier row.
+
+### Why the 500,000-row run is slower than the full run
+
+The runner reads uploaded and built-in datasets with the same query, but Postgres chose different plans.
+
+| Runner page of 1,000 | Time | Plan |
+| --- | --- | --- |
+| Built-in, after ID 3,000,000 | 1.0 ms | walks the primary key, stops after 1,000 rows |
+| 499,999-row upload, first page | 631 ms | `idx_transaction_dataset`, reads all 499,999 rows, sorts, keeps 1,000 |
+| 499,999-row upload, middle page | 366 ms | same plan |
+
+**Observation:** the planner estimated 1 row for the uploaded dataset instead of 499,999. Its statistics were last refreshed before the uploads: 599,999 new rows stay below the default autoanalyze trigger of about 10% of the table. Every page therefore re-reads the dataset, so run time grows roughly with the square of its size.
+
+### Fix: composite index
+
+`idx_transaction_dataset` was rebuilt on `(dataset_id, transaction_id)` instead of `(dataset_id)`. The same 499,999-row file was uploaded again and run with the same settings. Statistics had not been refreshed in between, so the planner had the same stale estimate.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Prediction run, 499,999-row upload | 182.8 s | 12.7 s (about 14x faster) |
+| Runner page of 1,000, first page | 631 ms | 1.1 ms |
+| Runner page of 1,000, middle page | 366 ms | 1.2 ms |
+| CSV upload request, 499,999 rows | 37.2 s | 38.3 s |
+| Index size | 42 MB (6.4M rows) | 225 MB (7.5M rows) |
+
+**Observation:** the index now matches both the filter and the sort order, so each page reads only its own 1,000 rows. The cost is a larger index. The single upload measurement shows no clear change in import time. Run metrics were identical before and after.
+
+### Run metrics
+
+| Run | Rows | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- |
+| Uploaded, first 100,000 rows of PaySim | 100,000 | 0.603 | 0.353 | 0.446 |
+| Uploaded, first 499,999 rows of PaySim | 499,999 | 0.465 | 0.429 | 0.446 |
+| Built-in | 6,362,620 | 0.832 | 0.564 | 0.672 |
+
+**Caveats:** the built-in run includes the rows sampled for training, so it is not a held-out test. The two uploads are the start of the file, inside the training period, and are not representative samples.
