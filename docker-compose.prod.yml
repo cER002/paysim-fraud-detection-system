@@ -1,7 +1,12 @@
 services:
-  backend:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
     ports:
-      - "8080:8080"
-    environment:
-      ENV: production
-      DEBUG: "false"
+      - "${HTTP_PORT:-8080}:8080"
+    networks:
+      - paysim-network
+    depends_on:
+      - backend
