@@ -1,0 +1,20 @@
+digraph er {
+  rankdir=LR; dpi=200; nodesep=0.35; ranksep=0.8;
+  node [shape=record, fontname="Helvetica", fontsize=10];
+  edge [dir=both, arrowtail=tee, arrowhead=crow, fontname="Helvetica", fontsize=9];
+  type [label="{transaction_type|type_code PK\ltype_name UNIQUE\l}"];
+  account [label="{account|account_id PK\l}"];
+  dataset [label="{dataset|dataset_id PK\ldataset_name\lsource_type\loriginal_filename\lrow_count\lcreated_at\l}"];
+  tx [label="{transaction_|transaction_id PK\ldataset_id FK\ltype_code FK\lorigin_account_id FK\ldestination_account_id FK\lorigin_balance_old / new\ldestination_balance_old / new\lamount\lstep\lis_fraud\l}"];
+  artifact [label="{model_artifact|artifact_id PK\lartifact_path UNIQUE\lmodel_type\lmodel_parameters JSONB\lfeature_set\ltraining metrics\ltrained_at\l}"];
+  run [label="{model_run|run_id PK\lartifact_id FK\ldataset_id FK\ldecision_threshold\lstatus, timestamps\lrun metrics\l}"];
+  prediction [label="{prediction|run_id PK FK\ltransaction_id PK FK\lis_flagged\lmodel_confidence\l}"];
+  type -> tx;
+  account -> tx [label="origin"];
+  account -> tx [label="destination"];
+  dataset -> tx;
+  dataset -> run;
+  artifact -> run;
+  run -> prediction;
+  tx -> prediction;
+}

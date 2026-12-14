@@ -1,0 +1,20 @@
+digraph architecture {
+  rankdir=TB; dpi=200; nodesep=0.6; ranksep=0.55;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=9];
+  browser [label="Web browser\n(client)"];
+  subgraph cluster_compose {
+    label="Docker Compose (single machine)"; fontname="Helvetica"; style=dashed;
+    nginx [label="Nginx container\nReact dashboard"];
+    api [label="Go API container\nONNX Runtime"];
+    db [label="PostgreSQL 18\ncontainer", shape=cylinder];
+  }
+  trainer [label="Python training script\nscikit-learn (offline)"];
+  models [label="ml/models\nONNX + metrics.json", shape=folder];
+  browser -> nginx [label="HTTP :8080", dir=both];
+  nginx -> api [label="/api: REST, SSE", dir=both];
+  api -> db [label="SQL: read transactions,\nwrite predictions", dir=both];
+  db -> trainer [label="SQL: training sample"];
+  trainer -> models [label="export"];
+  models -> api [label="read-only mount"];
+}
