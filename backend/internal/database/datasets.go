@@ -150,6 +150,15 @@ func ImportPaySimDataset(
 	return dataset, nil
 }
 
+// Maps CSV transaction type strings to their seeded primary keys in transaction_type.
+var typeCodes = map[string]int32{
+	"CASH_IN":  0,
+	"CASH_OUT": 1,
+	"DEBIT":    2,
+	"PAYMENT":  3,
+	"TRANSFER": 4,
+}
+
 // importPaySimBatch inserts a single chunk of parsed PaySim rows into Postgres by first
 // ensuring all referenced account IDs exist, then streaming the transactions over binary COPY.
 func importPaySimBatch(
@@ -158,14 +167,6 @@ func importPaySimBatch(
 	datasetID int64,
 	rows []PaySimCSVRow,
 ) error {
-	// Maps CSV transaction type strings to their seeded primary keys in transaction_type.
-	typeCodes := map[string]int32{
-		"CASH_IN":  0,
-		"CASH_OUT": 1,
-		"DEBIT":    2,
-		"PAYMENT":  3,
-		"TRANSFER": 4,
-	}
 
 	// Collect all origin and destination accounts so we can bulk-insert new ones in one round-trip
 	// before inserting transactions that reference them via foreign keys.

@@ -1,36 +1,26 @@
 package database
 
 import (
+	"bufio"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 )
 
-// datasetImportBatchSize controls how many parsed CSV rows are buffered in memory
-// before handing them off to the consumer callback.
-const datasetImportBatchSize = 1000
+const datasetImportBatchSize = 25000
+const maxAmount = 1e15
 
-// expectedHeaders defines the exact column layout of a standard 11-column PaySim CSV.
 var expectedHeaders = []string{
-	"step",
-	"type",
-	"amount",
-	"nameOrig",
-	"oldbalanceOrg",
-	"newbalanceOrig",
-	"nameDest",
-	"oldbalanceDest",
-	"newbalanceDest",
-	"isFraud",
-	"isFlaggedFraud",
+	"step", "type", "amount",
+	"nameOrig", "oldbalanceOrg", "newbalanceOrig",
+	"nameDest", "oldbalanceDest", "newbalanceDest",
+	"isFraud", "isFlaggedFraud",
 }
 
-// PaySimCSVRow represents a single validated transaction record parsed from a PaySim CSV.
-// Note that isFlaggedFraud is validated during parsing but omitted here since it is not stored.
 type PaySimCSVRow struct {
 	Step                  int32
 	TypeName              string
@@ -44,169 +34,138 @@ type PaySimCSVRow struct {
 	IsFraud               bool
 }
 
-// validatePaySimCSV checks that the first row matches expectedHeaders in count, order, and spelling.
-// It strips any leading UTF-8 BOM and surrounding whitespace so files saved from Excel still pass.
-func validatePaySimCSV(header []string) error {
-	if len(header) != len(expectedHeaders) {
-		return fmt.Errorf(
-			"invalid csv header: expected %d , got %d",
-			len(expectedHeaders),
-			len(header),
-		)
+func ParsePaySimCSV(input io.Reader, consume func(rows []PaySimCSVRow) error) error {
+	reader := csv.NewReader(bufio.NewReaderSize(input, 64*1024))
+	reader.ReuseRecord = true
+
+	header, err := reader.Read()
+	if err != nil {
+		return fmt.Errorf("reading csv header: %w", err)
+	}
+	if err := checkHeader(header); err != nil {
+		return err
 	}
 
-	normalized := make([]string, len(expectedHeaders))
-	for i := range expectedHeaders {
-		col := strings.Trim(header[i], "\ufeff")
-		normalized[i] = strings.TrimSpace(col)
+	rowCount := 0
+	batch := make([]PaySimCSVRow, 0, datasetImportBatchSize)
+	for {
+		record, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("read csv file: %w", err)
+		}
+
+		line, _ := reader.FieldPos(0)
+
+		row, err := parseRow(record)
+		if err != nil {
+			return fmt.Errorf("line %d: %w", line, err)
+		}
+		batch = append(batch, row)
+
+		if len(batch) == datasetImportBatchSize {
+			if err := consume(batch); err != nil {
+				return fmt.Errorf("consuming csv batch: %w", err)
+			}
+			batch = batch[:0]
+		}
+
+		rowCount++
 	}
 
-	if !slices.Equal(normalized, expectedHeaders) {
-		return fmt.Errorf(
-			"invalid csv header: expected %v, got %v",
-			expectedHeaders,
-			normalized,
-		)
+	if len(batch) != 0 {
+		if err := consume(batch); err != nil {
+			return fmt.Errorf("consuming csv batch: %w", err)
+		}
+	}
+
+	if rowCount == 0 {
+		return fmt.Errorf("csv file is header-only")
 	}
 
 	return nil
 }
 
-// ParsePaySimCSV streams a PaySim CSV from input, validates each row, and passes
-// chunks of up to datasetImportBatchSize rows to consume.
-//
-// Streaming in fixed batches keeps memory usage flat regardless of file size.
-// Each batch passed to consume gets a fresh backing slice so callers may safely
-// retain it after consume returns.
-func ParsePaySimCSV(
-	input io.Reader,
-	consume func(rows []PaySimCSVRow) error,
-) error {
-	if consume == nil {
-		return fmt.Errorf("csv consumer is required")
+func checkHeader(header []string) error {
+	if len(header) != len(expectedHeaders) {
+		return fmt.Errorf("invalid csv header: expected %d, got %d", len(expectedHeaders), len(header))
 	}
 
-	reader := csv.NewReader(input)
+	// in case excel inserted this into the first column
+	header[0] = strings.TrimPrefix(header[0], "\ufeff")
 
-	// Read and validate the header row (row 1 in the file) before streaming data rows.
-	header, err := reader.Read()
-	if err != nil {
-		return fmt.Errorf("reading csv header: %w", err)
-	}
-	if err := validatePaySimCSV(header); err != nil {
-		return err
-	}
-
-	batch := make([]PaySimCSVRow, 0, datasetImportBatchSize)
-	rowNumber := 1 // Tracks the 1-based line number in the CSV for clear error messages.
-
-	for {
-		record, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
-		rowNumber++
-		if err != nil {
-			return fmt.Errorf("csv row %d: %w", rowNumber, err)
-		}
-
-		// Step represents the simulated hour (1-based).
-		step64, err := strconv.ParseInt(strings.TrimSpace(record[0]), 10, 32)
-		if err != nil || step64 < 1 {
-			return fmt.Errorf("csv row %d: step must be a positive integer", rowNumber)
-		}
-		step := int32(step64)
-
-		// Ensure transaction type matches one of the 5 seeded lookup codes in transaction_type.
-		typeName := strings.TrimSpace(record[1])
-		switch typeName {
-		case "CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER":
-		default:
-			return fmt.Errorf("csv row %d: unsupported type %q", rowNumber, typeName)
-		}
-
-		// parseAmount parses a monetary column (plain or E-notation) and rejects NaN,
-		// Inf, or negative values. Precision is left to PostgreSQL's NUMERIC(19, 4).
-		parseAmount := func(column int, name string) (float64, error) {
-			raw := strings.TrimSpace(record[column])
-			value, err := strconv.ParseFloat(raw, 64)
-			if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
-				return 0, fmt.Errorf("csv row %d: %s must be a finite non-negative number", rowNumber, name)
-			}
-			return value, nil
-		}
-
-		amount, err := parseAmount(2, "amount")
-		if err != nil {
-			return err
-		}
-		originOld, err := parseAmount(4, "oldBalanceOrg")
-		if err != nil {
-			return err
-		}
-		originNew, err := parseAmount(5, "newbalanceOrig")
-		if err != nil {
-			return err
-		}
-		destinationOld, err := parseAmount(7, "oldbalanceDest")
-		if err != nil {
-			return err
-		}
-		destinationNew, err := parseAmount(8, "newbalanceDest")
-		if err != nil {
-			return err
-		}
-
-		// Account IDs map to foreign keys in the account table and cannot be blank.
-		originID := strings.TrimSpace(record[3])
-		destinationID := strings.TrimSpace(record[6])
-		if originID == "" || destinationID == "" {
-			return fmt.Errorf("csv row %d: account ID cannot be empty", rowNumber)
-		}
-
-		// PaySim encodes boolean flags as 0 or 1 integers.
-		fraud, err := strconv.Atoi(record[9])
-		if err != nil || (fraud != 0 && fraud != 1) {
-			return fmt.Errorf("csv row %d: isFraud must be 0 or 1", rowNumber)
-		}
-
-		flaggedFraud, err := strconv.Atoi(record[10])
-		if err != nil || (flaggedFraud != 0 && flaggedFraud != 1) {
-			return fmt.Errorf("csv row %d: isFlaggedFraud must be 0 or 1", rowNumber)
-		}
-
-		batch = append(batch, PaySimCSVRow{
-			Step:                  step,
-			TypeName:              typeName,
-			Amount:                amount,
-			OriginAccountID:       originID,
-			OriginBalanceOld:      originOld,
-			OriginBalanceNew:      originNew,
-			DestinationAccountID:  destinationID,
-			DestinationBalanceOld: destinationOld,
-			DestinationBalanceNew: destinationNew,
-			IsFraud:               fraud == 1,
-		})
-
-		// Flush full batches to the consumer and allocate a fresh slice for the next chunk.
-		if len(batch) == datasetImportBatchSize {
-			if err := consume(batch); err != nil {
-				return fmt.Errorf("import csv ending at row %d: %w", rowNumber, err)
-			}
-			batch = make([]PaySimCSVRow, 0, datasetImportBatchSize)
-		}
-	}
-
-	if rowNumber == 1 {
-		return fmt.Errorf("csv contains no transaction rows")
-	}
-
-	// Flush any remaining rows that did not fill a complete batch before EOF.
-	if len(batch) > 0 {
-		if err := consume(batch); err != nil {
-			return fmt.Errorf("import final csv batch: %w", err)
+	for i := range expectedHeaders {
+		col := header[i]
+		if strings.TrimSpace(col) != expectedHeaders[i] {
+			return fmt.Errorf("invalid csv header at column %d: expected %q, got %q", i+1, expectedHeaders[i], strings.TrimSpace(col))
 		}
 	}
 
 	return nil
+}
+
+func parseRow(record []string) (PaySimCSVRow, error) {
+	var row PaySimCSVRow
+
+	step, err := strconv.ParseInt(strings.TrimSpace(record[0]), 10, 32)
+	if err != nil || step < 1 {
+		return row, fmt.Errorf("step must be a positive integer, got %q", record[0])
+	}
+	row.Step = int32(step)
+
+	row.TypeName = strings.TrimSpace(record[1])
+	if _, ok := typeCodes[row.TypeName]; !ok {
+		return row, fmt.Errorf("unsupported type %q", row.TypeName)
+	}
+
+	row.OriginAccountID = strings.TrimSpace(record[3])
+	row.DestinationAccountID = strings.TrimSpace(record[6])
+	if row.OriginAccountID == "" || row.DestinationAccountID == "" {
+		return row, fmt.Errorf("account ID cannot be empty")
+	}
+
+	row.Amount, err = parseAmount(record[2], "amount")
+	if err != nil {
+		return row, err
+	}
+	row.OriginBalanceOld, err = parseAmount(record[4], "oldbalanceOrg")
+	if err != nil {
+		return row, err
+	}
+	row.OriginBalanceNew, err = parseAmount(record[5], "newbalanceOrig")
+	if err != nil {
+		return row, err
+	}
+	row.DestinationBalanceOld, err = parseAmount(record[7], "oldbalanceDest")
+	if err != nil {
+		return row, err
+	}
+	row.DestinationBalanceNew, err = parseAmount(record[8], "newbalanceDest")
+	if err != nil {
+		return row, err
+	}
+
+	switch record[9] {
+	case "0":
+	case "1":
+		row.IsFraud = true
+	default:
+		return row, fmt.Errorf("is Fraud must be 0 or 1, got %q", record[9])
+	}
+
+	return row, nil
+}
+
+func parseAmount(text, name string) (float64, error) {
+	value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s is not a number: %q", name, text)
+	}
+	if value >= maxAmount || value < 0 || math.IsInf(value, 0) || math.IsNaN(value) {
+		return 0, fmt.Errorf("%s must be a number from 0 to below 1e15, got %q", name, text)
+	}
+
+	return value, nil
 }

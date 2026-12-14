@@ -120,3 +120,22 @@ func TestParsePaySimCSV(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePaySimCSVSendsEachRowOnce(t *testing.T) {
+	const header = "step,type,amount,nameOrig,oldbalanceOrg,newbalanceOrig,nameDest,oldbalanceDest,newbalanceDest,isFraud,isFlaggedFraud\n"
+	const row = "1,PAYMENT,10.00,C123,100.0,90.0,M456,0.0,0.0,0,0\n"
+	want := datasetImportBatchSize + 1 // one more than a full batch
+
+	got := 0
+	err := ParsePaySimCSV(strings.NewReader(header+strings.Repeat(row, want)), func(rows []PaySimCSVRow) error {
+		got += len(rows)
+		return nil
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != want {
+		t.Fatalf("consumed %d rows, want %d", got, want)
+	}
+}
