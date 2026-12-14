@@ -175,8 +175,21 @@ Done: C11 live Run Details (2026-12-13). `RunDetailsPage` opens SSE only while
 table's `key` includes `isFinished`, so it reloads once on finish. The backend
 publishes only at start and end, so the count does not climb mid-run.
 
-**Next, in order:** E14 (recent runs table). Small fix pending: the Transactions nav link should be
-second in the list (Figma order). Branch in use: `feat/frontend-dashboard`; `main` does not have the Transactions page yet.
+Done: CMP307 stress test (2026-12-13, decision #30). Clean database baseline
+and the `(dataset_id, transaction_id)` index fix are in `docs/results.md`
+(499,999-row run 182.8s to 12.7s). Deep `OFFSET` pages (3.2s) and counts
+(393ms) stay as documented limitations.
+
+**Next, in order:**
+1. Done (2026-12-14): the owner rewrote `datasets_csv.go`. Batches of 25,000
+   reuse one slice; `isFlaggedFraud` must be in the header but its value is not
+   checked. The 20-bad-rows report was dropped (owner: not needed): upload
+   stops at the first bad row. Left to do: `docs/setup.md` and
+   `docs/database.md` still say `isFlaggedFraud` is validated as 0/1.
+2. CMP307 report, diagram files, GitHub remote, demo video, Medium post.
+   Requirements: `~/Downloads/project_file_en.pdf`. Ready for next Tuesday's
+   demo (owner said the report deadline was extended by a week).
+3. E14 (recent runs table) and the Transactions nav link order, after the above.
 
 Open as of 2026-12-13: `ml/models` holds only the 11-25 pair; the
 `2026-12-12_*` model folders lost in an accidental delete are no longer in
@@ -203,11 +216,8 @@ to type, then update the "Done"/"Next" lines above. Never edit application
 code and never propose to: give the code in chat and explain why. Only
 CLAUDE.md status lines and docs the owner asks for may be edited directly.
 
-Remaining, in priority order:
-1. The recent runs table (E14). Put the Transactions nav link second.
-2. Stress test: baseline, index tuning, refactor, re-measure (see Confirmed
-   decisions).
-3. A rehearsed upload-to-run demo.
+Remaining, in priority order: see **Next, in order** above, then:
+
 4. **End of project (owner request, 2026-12-11):** once features are done,
    give the owner a full course explaining the whole app: backend (Go API,
    DB layer, ONNX runtime, prediction runner, SSE) and frontend (features,
