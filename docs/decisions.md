@@ -281,3 +281,14 @@ Status: accepted
 - **Decision:** Build the dashboard in a Node.js stage and serve it from an unprivileged Nginx image that proxies `/api` to the backend. Only Nginx publishes a port (8080 by default). Nginx sets `X-Real-IP`, which the rate limiter uses as the client address.
 - **Consequences:** No CORS is needed. The header can be trusted only while nothing but Nginx can reach the API; the development file publishes the API port, where it can be forged. TLS and authentication are not configured.
 - **Alternatives:** Serving the static files from the Go API (one container fewer, but mixes static serving into the API).
+
+## 30. Index transactions by dataset and ID
+
+Date: 2026-12-13\
+Status: accepted
+
+- **Context:** The runner pages through one dataset with `dataset_id = $2 AND transaction_id > $1 ORDER BY transaction_id`. In the stress test, a 499,999-row upload took 182.8s, longer than the 6.3M-row built-in run. With stale statistics the planner estimated 1 row, used the `dataset_id` index, and read and sorted the rest of the dataset for every page.
+- **Decision:** Replace the index on `(dataset_id)` with one on `(dataset_id, transaction_id)`, keeping the name `idx_transaction_dataset`.
+- **Consequences:** The same run takes 12.7s, with identical metrics. The index is larger (225 MB with 7.5M rows, against 42 MB with 6.4M rows). Existing databases must rebuild it by hand, since `db/init.sql` runs only on a fresh volume.
+- **Alternatives:** Running `ANALYZE` after each import (not tried; it would still depend on the planner's estimate).
+

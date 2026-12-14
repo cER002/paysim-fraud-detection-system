@@ -228,7 +228,8 @@ model-run-to-artifact index is created with the model tables.
 - `idx_tx_fraud` on `transaction_(transaction_id) WHERE is_fraud`, partial indexing; only 8,213 rows
 - `idx_pred_tx` on `prediction(transaction_id)`, PK starts with `run_id`, so lookups by transaction need their own index
 - `idx_model_run_artifact` on `model_run(artifact_id)`, for finding executions that used an artifact.
-- `idx_transaction_dataset` and `idx_model_run_dataset` on the dataset foreign keys, for dataset-scoped transaction and run queries.
+- `idx_transaction_dataset` on `transaction_(dataset_id, transaction_id)`, so the runner can read one dataset's next page already in ID order; this took a 499,999-row run from 182.8s to 12.7s (decision #30, see results.md)
+- `idx_model_run_dataset` on `model_run(dataset_id)`, for dataset-scoped run queries.
 
 **Not Indexed:**
 
