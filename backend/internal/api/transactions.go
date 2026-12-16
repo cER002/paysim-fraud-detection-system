@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
+	"github.com/cER002/paysim-fraud-detection-system/backend/internal/paysim"
 )
 
 func (api *apiServer) getTransactionsHandler(w http.ResponseWriter, r *http.Request) {
@@ -22,17 +23,9 @@ func (api *apiServer) getTransactionsHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	validTypes := map[string]struct{}{
-		"CASH_IN":  {},
-		"CASH_OUT": {},
-		"DEBIT":    {},
-		"PAYMENT":  {},
-		"TRANSFER": {},
-	}
-
 	typeName := ""
 	if value := query.Get("type_name"); value != "" {
-		if _, ok := validTypes[value]; !ok {
+		if _, ok := paysim.TypeCode(value); !ok {
 			writeError(w, http.StatusBadRequest, "invalid transaction type filter")
 			return
 		}

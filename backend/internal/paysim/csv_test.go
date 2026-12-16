@@ -1,4 +1,4 @@
-package database
+package paysim
 
 import (
 	"strings"
@@ -12,13 +12,13 @@ func TestParsePaySimCSV(t *testing.T) {
 		name     string
 		csv      string
 		wantErr  bool
-		wantRows []PaySimCSVRow
+		wantRows []Row
 	}{
 		{
 			name:    "valid row is accepted",
 			csv:     header + "1,PAYMENT,9839.64,C1231006815,170136.0,160296.36,M1979787155,0.0,0.0,0,0\n",
 			wantErr: false,
-			wantRows: []PaySimCSVRow{
+			wantRows: []Row{
 				{
 					Step:                  1,
 					TypeName:              "PAYMENT",
@@ -37,7 +37,7 @@ func TestParsePaySimCSV(t *testing.T) {
 			name:    "surrounding numeric whitespace is accepted",
 			csv:     header + "1,PAYMENT, 10.25 ,C123,100.0,89.75,M456,0.0,0.0,0,0\n",
 			wantErr: false,
-			wantRows: []PaySimCSVRow{
+			wantRows: []Row{
 				{
 					Step:                  1,
 					TypeName:              "PAYMENT",
@@ -61,7 +61,7 @@ func TestParsePaySimCSV(t *testing.T) {
 			name:    "E-notation balance from PaySim is accepted",
 			csv:     header + "1,TRANSFER,379856.23,C1449772539,0.0,0.0,C1590550415,900180.0,1.916920493E7,0,0\n",
 			wantErr: false,
-			wantRows: []PaySimCSVRow{
+			wantRows: []Row{
 				{
 					Step:                  1,
 					TypeName:              "TRANSFER",
@@ -90,9 +90,9 @@ func TestParsePaySimCSV(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var got []PaySimCSVRow
+			var got []Row
 
-			err := ParsePaySimCSV(strings.NewReader(tc.csv), func(rows []PaySimCSVRow) error {
+			err := ParseCSV(strings.NewReader(tc.csv), func(rows []Row) error {
 				got = append(got, rows...)
 				return nil
 			})
@@ -124,10 +124,10 @@ func TestParsePaySimCSV(t *testing.T) {
 func TestParsePaySimCSVSendsEachRowOnce(t *testing.T) {
 	const header = "step,type,amount,nameOrig,oldbalanceOrg,newbalanceOrig,nameDest,oldbalanceDest,newbalanceDest,isFraud,isFlaggedFraud\n"
 	const row = "1,PAYMENT,10.00,C123,100.0,90.0,M456,0.0,0.0,0,0\n"
-	want := datasetImportBatchSize + 1 // one more than a full batch
+	want := batchSize + 1 // one more than a full batch
 
 	got := 0
-	err := ParsePaySimCSV(strings.NewReader(header+strings.Repeat(row, want)), func(rows []PaySimCSVRow) error {
+	err := ParseCSV(strings.NewReader(header+strings.Repeat(row, want)), func(rows []Row) error {
 		got += len(rows)
 		return nil
 	})

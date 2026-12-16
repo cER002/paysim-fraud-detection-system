@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cER002/paysim-fraud-detection-system/backend/internal/paysim"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -118,7 +119,7 @@ func ImportPaySimDataset(
 	}
 
 	var rowCount int64
-	err = ParsePaySimCSV(input, func(rows []PaySimCSVRow) error {
+	err = paysim.ParseCSV(input, func(rows []paysim.Row) error {
 		if err := importPaySimBatch(ctx, tx, dataset.DatasetID, rows); err != nil {
 			return err
 		}
@@ -150,22 +151,13 @@ func ImportPaySimDataset(
 	return dataset, nil
 }
 
-// Maps CSV transaction type strings to their seeded primary keys in transaction_type.
-var typeCodes = map[string]int32{
-	"CASH_IN":  0,
-	"CASH_OUT": 1,
-	"DEBIT":    2,
-	"PAYMENT":  3,
-	"TRANSFER": 4,
-}
-
 // importPaySimBatch inserts a single chunk of parsed PaySim rows into Postgres by first
 // ensuring all referenced account IDs exist, then streaming the transactions over binary COPY.
 func importPaySimBatch(
 	ctx context.Context,
 	tx pgx.Tx,
 	datasetID int64,
-	rows []PaySimCSVRow,
+	rows []paysim.Row,
 ) error {
 
 	// Collect all origin and destination accounts so we can bulk-insert new ones in one round-trip
@@ -188,7 +180,7 @@ func importPaySimBatch(
 	// Stream rows directly into transaction_ using PostgreSQL's binary COPY protocol.
 	copyRows := pgx.CopyFromSlice(len(rows), func(i int) ([]any, error) {
 		row := rows[i]
-		typeCode, ok := typeCodes[row.TypeName]
+		typeCode, ok := paysim.TypeCode(row.TypeName)
 		if !ok {
 			return nil, fmt.Errorf("unsupported transaction type %q", row.TypeName)
 		}

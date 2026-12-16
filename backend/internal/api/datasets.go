@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
+	"github.com/cER002/paysim-fraud-detection-system/backend/internal/paysim"
 )
 
 // listDatasetsHandler responds with all available datasets (built-in first, then uploads)
@@ -66,7 +67,7 @@ func (api *apiServer) uploadDatasetHandler(w http.ResponseWriter, r *http.Reques
 
 	// Pass 1: Dry-run validation over the entire CSV so malformed files return 400 Bad Request
 	// without opening a database transaction or writing uncommitted rows.
-	if err := database.ParsePaySimCSV(file, func(rows []database.PaySimCSVRow) error { return nil }); err != nil {
+	if err := paysim.ParseCSV(file, func(rows []paysim.Row) error { return nil }); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeError(w, http.StatusRequestEntityTooLarge, "CSV upload exceeds the 50 MB limit")
 			return

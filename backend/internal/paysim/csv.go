@@ -1,4 +1,4 @@
-package database
+package paysim
 
 import (
 	"bufio"
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const datasetImportBatchSize = 25000
+const batchSize = 25000
 const maxAmount = 1e15
 
 var expectedHeaders = []string{
@@ -21,7 +21,7 @@ var expectedHeaders = []string{
 	"isFraud", "isFlaggedFraud",
 }
 
-type PaySimCSVRow struct {
+type Row struct {
 	Step                  int32
 	TypeName              string
 	Amount                float64
@@ -34,7 +34,7 @@ type PaySimCSVRow struct {
 	IsFraud               bool
 }
 
-func ParsePaySimCSV(input io.Reader, consume func(rows []PaySimCSVRow) error) error {
+func ParseCSV(input io.Reader, consume func(rows []Row) error) error {
 	reader := csv.NewReader(bufio.NewReaderSize(input, 64*1024))
 	reader.ReuseRecord = true
 
@@ -47,7 +47,7 @@ func ParsePaySimCSV(input io.Reader, consume func(rows []PaySimCSVRow) error) er
 	}
 
 	rowCount := 0
-	batch := make([]PaySimCSVRow, 0, datasetImportBatchSize)
+	batch := make([]Row, 0, batchSize)
 	for {
 		record, err := reader.Read()
 		if errors.Is(err, io.EOF) {
@@ -65,7 +65,7 @@ func ParsePaySimCSV(input io.Reader, consume func(rows []PaySimCSVRow) error) er
 		}
 		batch = append(batch, row)
 
-		if len(batch) == datasetImportBatchSize {
+		if len(batch) == batchSize {
 			if err := consume(batch); err != nil {
 				return fmt.Errorf("consuming csv batch: %w", err)
 			}
@@ -106,8 +106,8 @@ func checkHeader(header []string) error {
 	return nil
 }
 
-func parseRow(record []string) (PaySimCSVRow, error) {
-	var row PaySimCSVRow
+func parseRow(record []string) (Row, error) {
+	var row Row
 
 	step, err := strconv.ParseInt(strings.TrimSpace(record[0]), 10, 32)
 	if err != nil || step < 1 {
@@ -116,7 +116,7 @@ func parseRow(record []string) (PaySimCSVRow, error) {
 	row.Step = int32(step)
 
 	row.TypeName = strings.TrimSpace(record[1])
-	if _, ok := typeCodes[row.TypeName]; !ok {
+	if _, ok := TypeCode(row.TypeName); !ok {
 		return row, fmt.Errorf("unsupported type %q", row.TypeName)
 	}
 
