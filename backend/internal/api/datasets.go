@@ -16,9 +16,7 @@ func (api *apiServer) listDatasetsHandler(w http.ResponseWriter, r *http.Request
 	datasets, err := database.ListDatasets(r.Context(), api.pool)
 	if err != nil {
 		slog.Error("list datasets", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "could not list datasets",
-		})
+		writeError(w, http.StatusInternalServerError, "could not list datasets")
 		return
 	}
 
@@ -39,15 +37,11 @@ func (api *apiServer) uploadDatasetHandler(w http.ResponseWriter, r *http.Reques
 	// Buffer up to 8 MB of the upload in RAM and spill anything larger to a temporary file on disk.
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
-				"error": "CSV upload exceeds 50MB limit",
-			})
+			writeError(w, http.StatusRequestEntityTooLarge, "CSV upload exceeds 50MB limit")
 			return
 		}
 
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "expected multipart form with a CSV file",
-		})
+		writeError(w, http.StatusBadRequest, "expected multipart form with a CSV file")
 		return
 	}
 
@@ -58,7 +52,7 @@ func (api *apiServer) uploadDatasetHandler(w http.ResponseWriter, r *http.Reques
 
 	file, header, err := r.FormFile("file")
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "choose a CSV file"})
+		writeError(w, http.StatusBadRequest, "choose a CSV file")
 		return
 	}
 	defer file.Close()
@@ -66,9 +60,7 @@ func (api *apiServer) uploadDatasetHandler(w http.ResponseWriter, r *http.Reques
 	// Strip any client-supplied directory paths so only the base filename is stored.
 	filename := filepath.Base(header.Filename)
 	if filename == "." || filename == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "CSV filename is required",
-		})
+		writeError(w, http.StatusBadRequest, "CSV filename is required")
 		return
 	}
 
@@ -76,23 +68,17 @@ func (api *apiServer) uploadDatasetHandler(w http.ResponseWriter, r *http.Reques
 	// without opening a database transaction or writing uncommitted rows.
 	if err := database.ParsePaySimCSV(file, func(rows []database.PaySimCSVRow) error { return nil }); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
-				"error": "CSV upload exceeds the 50 MB limit",
-			})
+			writeError(w, http.StatusRequestEntityTooLarge, "CSV upload exceeds the 50 MB limit")
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": err.Error(),
-		})
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	// Rewind the file reader back to byte 0 after Pass 1 reached EOF.
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		slog.Error("rewind validated dataset csv", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "could not process CSV",
-		})
+		writeError(w, http.StatusInternalServerError, "could not process CSV")
 		return
 	}
 
@@ -100,9 +86,7 @@ func (api *apiServer) uploadDatasetHandler(w http.ResponseWriter, r *http.Reques
 	dataset, err := database.ImportPaySimDataset(r.Context(), api.pool, filename, file)
 	if err != nil {
 		slog.Error("import dataset", "filename", filename, "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "could not import dataset",
-		})
+		writeError(w, http.StatusInternalServerError, "could not import dataset")
 		return
 	}
 

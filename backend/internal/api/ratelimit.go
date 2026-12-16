@@ -82,9 +82,7 @@ func rateLimit(next http.Handler) http.Handler {
 
 		if !limiters.limiterFor(ip).Allow() {
 			w.Header().Set("Retry-After", "1")
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{
-				"error": "too many requests",
-			})
+			writeError(w, http.StatusTooManyRequests, "too many requests")
 			return
 		}
 

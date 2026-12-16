@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -113,11 +112,9 @@ func isTerminalRunStatus(status string) bool {
 // runEventsHandler keeps an HTTP connection open and pushes Server-Sent Events (SSE)
 // whenever the run's status updates in Postgres.
 func (api *apiServer) runEventsHandler(w http.ResponseWriter, r *http.Request) {
-	runID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || runID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "run ID must be a positive integer",
-		})
+	runID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "run ID must be a positive integer")
 		return
 	}
 
@@ -130,16 +127,12 @@ func (api *apiServer) runEventsHandler(w http.ResponseWriter, r *http.Request) {
 	status, err := database.GetRunStatus(r.Context(), api.pool, runID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeJSON(w, http.StatusNotFound, map[string]string{
-				"error": "prediction run not found",
-			})
+			writeError(w, http.StatusNotFound, "prediction run not found")
 			return
 		}
 
 		slog.Error("get run status for event stream", "run_id", runID, "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "could not get prediction run status",
-		})
+		writeError(w, http.StatusInternalServerError, "could not get prediction run status")
 		return
 	}
 

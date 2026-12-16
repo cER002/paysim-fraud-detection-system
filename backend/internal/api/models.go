@@ -11,9 +11,7 @@ func (api *apiServer) listModelsHandler(w http.ResponseWriter, r *http.Request) 
 	artifacts, err := database.ListModelArtifacts(r.Context(), api.pool)
 	if err != nil {
 		slog.Error("list model artifacts", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "could not list model artifacts",
-		})
+		writeError(w, http.StatusInternalServerError, "could not list model artifacts")
 		return
 	}
 
