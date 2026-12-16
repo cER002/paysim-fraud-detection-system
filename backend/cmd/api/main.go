@@ -38,41 +38,20 @@ func run() (err error) {
 		"go_version", runtime.Version(),
 	)
 
-	// Check environment variables
-	runtimePath, ok := os.LookupEnv("ONNXRUNTIME_LIB")
-	if !ok || runtimePath == "" {
-		return fmt.Errorf("ONNXRUNTIME_LIB must be set to the ONNX Runtime shared-library path")
-	}
-
-	modelsRoot, ok := os.LookupEnv("MODELS_ROOT")
-	if !ok || modelsRoot == "" {
-		return fmt.Errorf("MODELS_ROOT must be set to the root folder containing the ONNX models")
-	}
-
-	postgresUser, ok := os.LookupEnv("POSTGRES_USER")
-	if !ok || postgresUser == "" {
-		return fmt.Errorf("POSTGRES_USER must be set to the database username")
-	}
-
-	postgresPassword, ok := os.LookupEnv("POSTGRES_PASSWORD")
-	if !ok || postgresPassword == "" {
-		return fmt.Errorf("POSTGRES_PASSWORD must be set to the database password")
-	}
-
-	postgresDB, ok := os.LookupEnv("POSTGRES_DB")
-	if !ok || postgresDB == "" {
-		return fmt.Errorf("POSTGRES_DB must be set to the database name")
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
 	}
 
 	ctx := context.Background()
 
 	// open a connection pool to the PostgreSQL database
 	pool, err := database.Open(ctx, database.Config{
-		Host:     os.Getenv("DB_HOST"),
-		Port:     os.Getenv("DB_PORT"),
-		User:     postgresUser,
-		Password: postgresPassword,
-		Database: postgresDB,
+		Host:     cfg.DBHost,
+		Port:     cfg.DBPort,
+		User:     cfg.postgresUser,
+		Password: cfg.postgresPassword,
+		Database: cfg.postgresDB,
 	})
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -82,7 +61,7 @@ func run() (err error) {
 	slog.Info("connected to PostgreSQL")
 
 	// prepare global ONNX runtime environment
-	if err = onnx.InitializeRuntime(runtimePath); err != nil {
+	if err = onnx.InitializeRuntime(cfg.runtimePath); err != nil {
 		return err
 	}
 	defer func() {
@@ -90,7 +69,7 @@ func run() (err error) {
 	}()
 
 	// discover and load the models
-	registry, err := reg.InitializeRegistry(ctx, pool, modelsRoot)
+	registry, err := reg.InitializeRegistry(ctx, pool, cfg.modelsRoot)
 	if err != nil {
 		return fmt.Errorf("load model registry: %w", err)
 	}
@@ -98,18 +77,12 @@ func run() (err error) {
 		err = errors.Join(err, registry.Close())
 	}()
 
-	// check the designated port to listen within the container
-	port, ok := os.LookupEnv("PORT")
-	if !ok || port == "" {
-		port = "8080"
-	}
-
 	// waiting groups is for the goroutines that handle batch predictions
 	wg := new(sync.WaitGroup)
 
 	// construct the server and pass the registry along with the database connection
 	server := &http.Server{
-		Addr:    ":" + port,
+		Addr:    ":" + cfg.serverPort,
 		Handler: api.NewHandler(pool, registry, wg),
 	}
 
@@ -134,6 +107,9 @@ func run() (err error) {
 	case <-signalCtx.Done():
 		slog.Info("Shutdown signal received")
 	}
+
+	// restore default signal handling
+	stop()
 
 	// Server cleanup, awaits all requests to finish
 	shutdownErr := server.Shutdown(context.Background())
