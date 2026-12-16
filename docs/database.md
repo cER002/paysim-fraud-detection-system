@@ -204,11 +204,10 @@ Uploads require the ordered header
 The parser validates each row, requires `isFraud` ground truth, accepts only
 the five supported transaction types, positive 32-bit steps, finite
 non-negative amounts and balances (plain or E-notation, as PaySim writes large
-balances like `1.916920493E7`), nonempty account IDs, and 0/1 fraud flags.
-Precision is left to PostgreSQL: `NUMERIC(19,4)` rounds values beyond 4
-decimal places, and a value of 10^15 or more fails the insert, which rolls
-back the whole import. Rows are streamed in bounded batches and
-written atomically with the dataset metadata.
+balances like `1.916920493E7`) below 10^15, nonempty account IDs, and a 0/1
+`isFraud` value. Precision is left to PostgreSQL: `NUMERIC(19,4)` rounds values
+beyond 4 decimal places. Rows are streamed in bounded batches and written
+atomically with the dataset metadata.
 
 ## Normalization
 
@@ -239,5 +238,5 @@ model-run-to-artifact index is created with the model tables.
 
 ## Omitted / Derived
 
-- `isFlaggedFraud`: Not stored; uploads validate it as 0/1 and drop it. "Flagged" in this app means the model's verdict, `prediction.is_flagged`, for a chosen run (decision #28).
+- `isFlaggedFraud`: Not stored; uploads require the column in the header and ignore its value. "Flagged" in this app means the model's verdict, `prediction.is_flagged`, for a chosen run (decision #28).
 - `kind`: Not stored. Account kind (C = Customer, M = Merchant) can be derived from `account_id` prefix.

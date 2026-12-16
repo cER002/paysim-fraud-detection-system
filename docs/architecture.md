@@ -44,6 +44,39 @@ flowchart LR
     end
 ```
 
+## Backend packages
+
+`cmd/api` only reads the configuration, wires the parts together and shuts them
+down. Everything else is under `internal/`.
+
+| Package | Responsibility |
+| --- | --- |
+| `api` | HTTP: routes, middleware, rate limit, JSON handlers, run status stream |
+| `prediction` | Chunked batch prediction job |
+| `database` | SQL and the dataset import transaction |
+| `paysim` | PaySim CSV parser and transaction type codes; no SQL |
+| `onnx` | ONNX Runtime setup and model sessions |
+| `registry` | Registers and loads the models in `/models` at startup |
+
+Arrows point from a package to the packages it imports:
+
+```mermaid
+flowchart TD
+    main[cmd/api] --> api
+    main --> registry
+    main --> database
+    main --> onnx
+    api --> registry
+    api --> prediction
+    api --> database
+    api --> paysim
+    prediction --> database
+    prediction --> onnx
+    registry --> database
+    registry --> onnx
+    database --> paysim
+```
+
 ### Dataset-scoped prediction flow
 
 ```mermaid

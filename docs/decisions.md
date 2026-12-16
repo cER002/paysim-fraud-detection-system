@@ -268,7 +268,7 @@ Date: 2026-12-12\
 Status: accepted
 
 - **Context:** Transaction browsing filters by fraud or flagged status. PaySim's dataset description says `isFlaggedFraud` marks attempts to transfer more than 200,000, but in our copy of the CSV only 16 rows are flagged while 409,110 transfers exceed that amount, so the column cannot be reproduced from the description.
-- **Decision:** Ignore `isFlaggedFraud` (validated on upload, not stored). The flagged filter uses `prediction.is_flagged` for a selected run.
+- **Decision:** Ignore `isFlaggedFraud` (required in the CSV header, value not checked, not stored). The flagged filter uses `prediction.is_flagged` for a selected run.
 - **Consequences:** No schema change or backfill. The flagged filter needs a run selection, and its result depends on that run's model and threshold.
 - **Alternatives:** Storing the column (migration and import change for 16 rows); deriving it from `amount` (contradicts the data).
 
@@ -292,3 +292,13 @@ Status: accepted
 - **Consequences:** The same run takes 12.7s, with identical metrics. The index is larger (225 MB with 7.5M rows, against 42 MB with 6.4M rows). Existing databases must rebuild it by hand, since `db/init.sql` runs only on a fresh volume.
 - **Alternatives:** Running `ANALYZE` after each import (not tried; it would still depend on the planner's estimate).
 
+
+## 31. Move HTTP and CSV code out of the command and database packages
+
+Date: 2026-12-17\
+Status: accepted
+
+- **Context:** `cmd/api` mixed startup with routing, middleware, every handler, the rate limiter and the run status stream. The `database` package held the CSV parser next to the SQL, and the list of transaction types was written twice.
+- **Decision:** Keep only configuration, wiring and shutdown in `cmd/api`. Put HTTP code in `internal/api`, split by resource, with `NewHandler` as its entry point. Put the CSV parser and the one list of transaction types in `internal/paysim`, which has no SQL. Refines #22.
+- **Consequences:** URLs and JSON are unchanged; some error texts for bad parameters are now the same across handlers. The parser can be tested without a database. `database` still takes the connection pool as an argument to each function.
+- **Alternatives:** Splitting `database` by table (more exports and imports for about 1,000 lines); a `Store` struct holding the pool (changes every query and caller for shorter calls only); service and repository interfaces (only one implementation each); the `golang-standards/project-layout` tree (not official and too large for this project).

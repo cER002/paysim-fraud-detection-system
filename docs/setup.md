@@ -184,8 +184,8 @@ step,type,amount,nameOrig,oldbalanceOrg,newbalanceOrig,nameDest,oldbalanceDest,n
 
 Uploads are limited to 50 MiB. The API validates the whole file before
 importing it in one transaction, so one invalid row rejects the upload. The raw
-file is not kept, `isFlaggedFraud` is validated but not stored, and each
-successful upload is a reusable dataset.
+file is not kept, `isFlaggedFraud` must be in the header but its value is
+ignored, and each successful upload is a reusable dataset.
 
 ### Start a run
 
