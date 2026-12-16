@@ -46,7 +46,7 @@ def preprocessor():
     )
 
 
-def run_training(sample_percent: float = 5, seed: int = 123):
+def run_training(sample_percent: float = 20, seed: int = 123):
     print("[DATABASE: LOAD] loading samples from database...")
     df = load_transactions(sample_percent=sample_percent, seed=seed)
     print("[DATABASE: LOAD] Finished")
@@ -156,7 +156,7 @@ def run_training(sample_percent: float = 5, seed: int = 123):
         )
 
         onnx_path = model_dir / "model.onnx"
-        onnx_path.write_bytes(onnx_model.SerializeToString())
+        onnx_path.write_bytes(onnx_model.SerializeToString()) # type: ignore
 
         print(f"[PIPELINE: ONNX] {name}: saved at {onnx_path}")
 
@@ -172,7 +172,7 @@ def run_training(sample_percent: float = 5, seed: int = 123):
             else:
                 feed[inp.name] = col_data.astype(str).reshape(-1, 1)
 
-        ort_pred = sess.run(None, feed)[0].ravel()
+        ort_pred = sess.run(None, feed)[0].ravel() # type: ignore
         sklearn_pred = pipeline.predict(sample_df)
         matches = bool(np.array_equal(ort_pred, sklearn_pred))
 

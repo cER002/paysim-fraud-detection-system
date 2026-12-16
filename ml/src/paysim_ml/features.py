@@ -23,7 +23,7 @@ def build_dataset(
     if features is None:
         features = CLEAN_FEATURES
 
-    split_at = int(df["step"].quantile(quantile=train_percent))
+    split_at = int(df["step"].quantile(quantile=train_percent)) # type: ignore
     df_train = df.filter(pl.col("step") <= split_at)
     df_test = df.filter(pl.col("step") > split_at)
 
