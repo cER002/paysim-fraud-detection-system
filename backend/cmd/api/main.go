@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/cER002/paysim-fraud-detection-system/backend/internal/api"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/database"
 	"github.com/cER002/paysim-fraud-detection-system/backend/internal/onnx"
 	reg "github.com/cER002/paysim-fraud-detection-system/backend/internal/registry"
@@ -106,18 +107,10 @@ func run() (err error) {
 	// waiting groups is for the goroutines that handle batch predictions
 	wg := new(sync.WaitGroup)
 
-	//
-	runUpdates := newRunUpdateHub()
-
 	// construct the server and pass the registry along with the database connection
 	server := &http.Server{
-		Addr: ":" + port,
-		Handler: newRouter(&apiServer{
-			pool:       pool,
-			models:     registry,
-			wg:         wg,
-			runUpdates: runUpdates,
-		}),
+		Addr:    ":" + port,
+		Handler: api.NewHandler(pool, registry, wg),
 	}
 
 	// custom handle to gracefully handle shutdown requests

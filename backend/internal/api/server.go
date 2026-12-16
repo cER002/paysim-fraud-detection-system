@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"encoding/json"
@@ -24,8 +24,15 @@ type apiServer struct {
 	runUpdates *runUpdateHub
 }
 
-// newRouter registers the API endpoints and returns their HTTP handler
-func newRouter(api *apiServer) http.Handler {
+// NewHandler returns the API's routes wrapped in its middleware
+func NewHandler(pool *pgxpool.Pool, models reg.ModelRegistry, wg *sync.WaitGroup) http.Handler {
+	api := &apiServer{
+		pool:       pool,
+		models:     models,
+		wg:         wg,
+		runUpdates: newRunUpdateHub(),
+	}
+
 	// request handlers
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/ping", healthHandler)
