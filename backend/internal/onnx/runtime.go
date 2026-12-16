@@ -16,7 +16,7 @@ func InitializeRuntime(sharedLibraryPath string) error {
 	ort.SetSharedLibraryPath(sharedLibraryPath)
 
 	if err := ort.InitializeEnvironment(); err != nil {
-		return fmt.Errorf("An error has occurred while initializing the ONNX env: %w", err)
+		return fmt.Errorf("initialize ONNX environment: %w", err)
 	}
 
 	return nil
@@ -26,7 +26,7 @@ func InitializeRuntime(sharedLibraryPath string) error {
 // it should be called after every model is cleaned up
 func ShutdownRuntime() error {
 	if err := ort.DestroyEnvironment(); err != nil {
-		return fmt.Errorf("An error has occurred while shutting down the ONNX env: %w", err)
+		return fmt.Errorf("shut down the ONNX environment: %w", err)
 	}
 
 	return nil
