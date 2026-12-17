@@ -8,6 +8,8 @@ The data flows in both directions between the database and the model:
 transactions are read in bounded pages, scored with ONNX Runtime, and the
 predictions and run metrics are written back.
 
+Repository: https://github.com/cER002/paysim-fraud-detection-system
+
 ## Features
 
 - Browse transactions page by page, filtered by type and fraud label.
