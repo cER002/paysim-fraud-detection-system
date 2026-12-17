@@ -36,6 +36,7 @@ func NewHandler(pool *pgxpool.Pool, models reg.ModelRegistry, wg *sync.WaitGroup
 	mux.HandleFunc("GET /api/v1/datasets", api.listDatasetsHandler)
 	mux.HandleFunc("GET /api/v1/datasets/{id}/transactions", api.getTransactionsHandler)
 	mux.HandleFunc("POST /api/v1/datasets", api.uploadDatasetHandler)
+	mux.HandleFunc("/", notFoundHandler)
 	// middleware
 	var handler http.Handler = mux
 	handler = rateLimit(handler)
@@ -47,4 +48,8 @@ func NewHandler(pool *pgxpool.Pool, models reg.ModelRegistry, wg *sync.WaitGroup
 // healthHandler reports that the API process is responding
 func healthHandler(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func notFoundHandler(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, "unknown route")
 }
