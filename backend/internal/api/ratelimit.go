@@ -30,6 +30,8 @@ type ipRateLimiter struct {
 
 // clientIP returns the address used to pick the rate-limit bucket:
 // X-Real-IP (set by Nginx), else RemoteAddr without its per-connection port
+//
+// RemoteAddr is "host:port"; the port changes per connection
 func clientIP(r *http.Request) string {
 	if ip := r.Header.Get("X-Real-IP"); ip != "" {
 		return ip
@@ -43,7 +45,7 @@ func clientIP(r *http.Request) string {
 	return ip
 }
 
-// limiterFor returns the bukcet for ip, creating it on first use
+// limiterFor returns the bucket for ip, creating it on first use
 // and occasionally removing idle ones
 func (l *ipRateLimiter) limiterFor(ip string) *rate.Limiter {
 	l.mu.Lock()
@@ -77,7 +79,6 @@ func rateLimit(next http.Handler) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// RemoteAddr is "host:port"; the port changes per connection
 		ip := clientIP(r)
 
 		if !limiters.limiterFor(ip).Allow() {
