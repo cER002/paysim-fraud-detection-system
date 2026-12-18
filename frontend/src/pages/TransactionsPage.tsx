@@ -1,3 +1,4 @@
+import { Pager } from "@/components/Pager"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -247,14 +248,8 @@ export default function TransactionsPage() {
               <p className="text-xs leading-[18px] text-muted-foreground" aria-live="polite">
                 Showing {(skip + 1).toLocaleString()}–{(skip + transactions.length).toLocaleString()} of{" "} {total.toLocaleString()}
               </p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="lg" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
-                  ← Previous
-                </Button>
-                <Button variant="outline" size="lg" disabled={skip + PAGE_SIZE > total} onClick={() => setSkip(skip + PAGE_SIZE)}>
-                  Next →
-                </Button>
-              </div>
+
+              <Pager skip={skip} pageSize={PAGE_SIZE} total={total} onSkipChange={setSkip} />
             </div>
           </>
         )}

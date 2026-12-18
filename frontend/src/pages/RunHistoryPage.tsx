@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button"
+import { Pager } from "@/components/Pager"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { getModels, type ModelArtifact } from "@/features/models"
 import { listRuns, RunStatusBadge, type ListRunsResponse } from "@/features/runs"
@@ -20,7 +20,6 @@ export default function RunHistoryPage() {
   const modelById = new Map(models.map((model) => [model.artifact_id, model]))
   const firstRun = totalRuns === 0 ? 0 : skip + 1
   const lastRun = skip + runs.length
-  const canGoNext = skip + PAGE_SIZE < totalRuns
 
   useEffect(() => {
     const controller = new AbortController()
@@ -144,24 +143,7 @@ export default function RunHistoryPage() {
               <p className="text-sm text-muted-foreground" aria-live="polite">
                 Showing {firstRun} - {lastRun} · {PAGE_SIZE} runs per page
               </p>
-              <div className="flex gap-4">
-                <Button
-                  variant="outline"
-                  size="lg"
-                  disabled={skip === 0}
-                  onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}
-                >
-                  ← Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  disabled={!canGoNext}
-                  onClick={() => setSkip(skip + PAGE_SIZE)}
-                >
-                  Next →
-                </Button>
-              </div>
+              <Pager skip={skip} pageSize={PAGE_SIZE} total={totalRuns} onSkipChange={setSkip} />
             </div>
           </>
         )}
