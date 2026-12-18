@@ -54,6 +54,7 @@ func requestLogger(next http.Handler) http.Handler {
 		}
 
 		slog.Info("HTTP request",
+			"protocol", r.Proto,
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
