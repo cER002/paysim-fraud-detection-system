@@ -1,4 +1,4 @@
-export { createRun, getRun, listRuns, subscribeToRunEvents } from "./api/runs"
+export { createRun, getRun, listRuns } from "./api/runs"
 export type {
   CreateRunRequest,
   CreateRunResponse,
@@ -7,3 +7,4 @@ export type {
   RunStatus,
 } from "./types"
 export { RunStatusBadge } from "./components/RunStatusBadge"
+export { useRunStatusStream } from "./hooks/useRunStatusStream"

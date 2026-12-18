@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider"
 import { getDatasets, TransactionSource, type SourceState } from "@/features/datasets"
 import { getModels, type ModelArtifact } from "@/features/models"
-import { createRun, RunStatusBadge, subscribeToRunEvents, type RunStatus } from "@/features/runs"
+import { createRun, RunStatusBadge, useRunStatusStream, type RunStatus } from "@/features/runs"
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
 
@@ -20,7 +20,7 @@ export default function RunPredictionsPage() {
   const [runError, setRunError] = useState<string | null>(null)
   const [latestRun, setLatestRun] = useState<RunStatus | null>(null)
   const [createdRunId, setCreatedRunId] = useState<number | null>(null)
-  const [streamError, setStreamError] = useState<string | null>(null)
+  const streamError = useRunStatusStream(createdRunId, setLatestRun)
 
   const thresholdIsValid = threshold >= 0 && threshold <= 1
   const selectedModel = models.find(
@@ -122,28 +122,6 @@ export default function RunPredictionsPage() {
 
     return () => controller.abort()
   }, [])
-
-  useEffect(() => {
-    if (createdRunId === null) return
-
-    const eventSource = subscribeToRunEvents(createdRunId)
-
-    eventSource.addEventListener("run-status", (e) => {
-      if (!(e instanceof MessageEvent)) return
-
-      const status = JSON.parse(e.data) as RunStatus
-      setLatestRun(status)
-
-      if (status.status === "completed" || status.status === "failed") {
-        eventSource.close()
-      }
-    })
-
-    eventSource.onopen = () => setStreamError(null)
-    eventSource.onerror = () => setStreamError("Connection interrupted. Trying to reconnect...")
-
-    return () => eventSource.close()
-  }, [createdRunId])
 
   return (
     <div>
