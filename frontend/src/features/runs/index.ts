@@ -7,4 +7,5 @@ export type {
   RunStatus,
 } from "./types"
 export { RunStatusBadge } from "./components/RunStatusBadge"
+export { LatestRunPanel } from "./components/LatestRunPanel"
 export { useRunStatusStream } from "./hooks/useRunStatusStream"
